@@ -39,7 +39,7 @@ export const DIRECTIONS: Direction[] = [
     },
     {
         title: 'No Rust runtime: everything in Velt',
-        why: 'Move what is still written in Rust inside the runtime into the standard library, on public APIs any package can use, so it is readable, portable and as fast as what it replaces. What stays native is C, reached through `declare c`: libc and the allocator. Nearly done: the runtime’s networking is gone, and tokio leaves it next.',
+        why: 'Move what is still written in Rust inside the runtime into the standard library, on public APIs any package can use, so it is readable, portable and as fast as what it replaces. What stays native is C, reached through `declare c`: libc and the allocator. Nearly done: the runtime’s networking and tokio are gone (next release).',
         inPlace: [
             { text: 'The async executor and its event loop in Velt (next release)', href: '/docs/reference/async/' },
             { text: 'Crypto, TLS and compression written in Velt', href: '/docs/std/crypto/' },
