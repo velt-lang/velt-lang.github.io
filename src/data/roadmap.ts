@@ -39,7 +39,7 @@ export const DIRECTIONS: Direction[] = [
     },
     {
         title: 'No Rust runtime: everything in Velt',
-        why: 'Move what is still written in Rust inside the runtime into the standard library, on public APIs any package can use, so it is readable, portable and as fast as what it replaces. What stays native is C, reached through `declare c`: libc and the allocator.',
+        why: 'Move what is still written in Rust inside the runtime into the standard library, on public APIs any package can use, so it is readable, portable and as fast as what it replaces. What stays native is C, reached through `declare c`: libc and the allocator. Nearly done: the runtime’s networking is gone, and tokio leaves it next.',
         inPlace: [
             { text: 'The async executor and its event loop in Velt (next release)', href: '/docs/reference/async/' },
             { text: 'Crypto, TLS and compression written in Velt', href: '/docs/std/crypto/' },
@@ -56,6 +56,15 @@ export const DIRECTIONS: Direction[] = [
             { text: '`velt cache warm` compiles the standard library ahead of time', href: '/docs/tooling/cli/#build-cache' },
         ],
         track: { label: 'velt-lang/velt#2943', href: 'https://github.com/velt-lang/velt/issues/2943' },
+    },
+    {
+        title: 'Actors and distributed services',
+        why: 'Host an actor runtime in Velt: a port of `@sigx/actors` (virtual activation, one call at a time per actor, actor-to-actor calls, sigx’s HTTP wire protocol) runs today, sharded one task per core, and the bugs it found are fixed one by one.',
+        inPlace: [
+            { text: 'Tasks across every core', href: '/docs/reference/async/#tasks' },
+            { text: 'Shared values between tasks', href: '/docs/reference/async/#sharedx' },
+        ],
+        track: { label: 'velt-lang/velt#182', href: 'https://github.com/velt-lang/velt/issues/182' },
     },
     {
         title: 'AI and numeric workloads',
@@ -99,8 +108,8 @@ export const AREAS: Record<RoadmapArea, string> = {
 export const ROADMAP: RoadmapItem[] = [
     // Planned: decided designs, not built yet.
     {
-        title: '`weak` fields',
-        detail: 'Back-pointers that don’t keep their target alive (`parent: weak Node | null`). `weak` fields and variables are in the compiler for the next release; a compile-time warning when a type can form a reference cycle is still to come. Freeing cycles that nobody marked `weak` is a design under review.',
+        title: 'Reference cycles: `weak` and a cycle collector',
+        detail: 'Cycles are freed as in Node. A collector confined to the types that can form cycles runs automatically: in the standard library, synchronous, never pausing another task, and held to the same benchmarks as everything else. `weak` fields and variables (`parent: weak Node | null`), the opt-out, are in the compiler for the next release; the collector is in progress.',
         area: 'language', status: 'planned', href: '/docs/book/memory/',
     },
     {
@@ -128,17 +137,22 @@ export const ROADMAP: RoadmapItem[] = [
         detail: 'Official packages add modules under `velt/`, as the standard library does: `http-server` becomes `velt/http/server`, so an import names the API, not where it is installed.',
         area: 'packages', status: 'planned', href: '/docs/packages/',
     },
+    {
+        title: '`Intl`, every locale and time zone',
+        detail: 'Node’s full-ICU behaviour, with the locale and time zone chosen at run time. Written in the standard library from CLDR and tz data, loaded only when a program uses it: programs that don’t pay nothing. Today `localeCompare` uses the CLDR root collation and numbers print in en-US.',
+        area: 'std', status: 'planned', href: '/docs/book/ts-developers/',
+    },
+    {
+        title: '`fetch` through the environment’s proxy by default',
+        detail: '`HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` apply to `fetch` without opting in. In the next release they apply with `NODE_USE_ENV_PROXY=1`, as in Node 22, or through `fetch`’s `proxy` option; the default is in progress.',
+        area: 'std', status: 'planned', href: '/docs/std/net/http/',
+    },
 
     // Gaps: known, not designed yet.
     {
         title: 'A public package registry',
         detail: 'Today packages come from git, a path, or a registry you run yourself (`velt registry serve`). The public one will reserve root names for their owners instead of `@scopes`.',
         area: 'packages', status: 'gap', href: '/docs/tooling/packages/',
-    },
-    {
-        title: '`Intl`',
-        detail: 'There is no `Intl` object yet. `localeCompare` uses the CLDR root collation and numbers print in en-US. The goal is Node’s full-ICU behaviour for every locale and time zone, chosen at run time.',
-        area: 'std', status: 'gap', href: '/docs/book/ts-developers/',
     },
     {
         title: 'Windows on Arm',
@@ -169,7 +183,7 @@ export const ROADMAP: RoadmapItem[] = [
     },
     {
         title: 'Any C library through `declare c`',
-        detail: 'Declare C functions, constants and structs and call them from `unsafe` code, checked against the C headers. `sqlite` uses it; `allowNative` decides which packages may.',
+        detail: 'Declare C functions, constants and structs and call them from `unsafe` code, checked against the C headers with a pinned zig as the C toolchain. `sqlite` uses it; `allowNative` decides which packages may.',
         area: 'packages', status: 'shipped', since: '0.6.0', href: '/docs/reference/c-interop/',
     },
     {
