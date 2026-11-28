@@ -29,22 +29,33 @@ export interface Direction {
 export const DIRECTIONS: Direction[] = [
     {
         title: 'Frontend frameworks, compiled',
-        why: 'Run the TypeScript UI frameworks people already use, starting with sigx (the framework this site is built with): server rendering compiled to native code, with the same components the browser runs.',
+        why: 'Run the TypeScript UI frameworks people already use: server rendering compiled to native code, with HTML the framework’s own client hydrates. sigx (the framework this site is built with) and Hono render byte for byte as they do on Node; Vue, Solid and React come next.',
         inPlace: [
             { text: 'TSX with TypeScript’s automatic runtime', href: '/docs/reference/tsx/' },
             { text: 'lib.dom’s types for code shared with the browser', href: '/docs/reference/types/#object-built-ins' },
             { text: 'Default exports, decorators and operators', href: '/docs/reference/modules/#default-exports' },
         ],
-        track: { label: 'velt-lang/velt#379', href: 'https://github.com/velt-lang/velt/issues/379' },
+        track: { label: 'velt-lang/velt#2250', href: 'https://github.com/velt-lang/velt/issues/2250' },
     },
     {
-        title: 'A standard library in pure Velt',
-        why: 'Move what is still written in Rust inside the runtime into Velt, on public APIs any package can use, so the standard library is readable, portable and as fast as what it replaces.',
+        title: 'No Rust runtime: everything in Velt',
+        why: 'Move what is still written in Rust inside the runtime into the standard library, on public APIs any package can use, so it is readable, portable and as fast as what it replaces. What stays native is C, reached through `declare c`: libc and the allocator.',
         inPlace: [
+            { text: 'The async executor and its event loop in Velt (next release)', href: '/docs/reference/async/' },
             { text: 'Crypto, TLS and compression written in Velt', href: '/docs/std/crypto/' },
-            { text: 'WebSockets and BTreeMap in Velt', href: '/docs/std/collections/' },
-            { text: 'redis in plain Velt; sqlite through declare c', href: '/docs/packages/' },
+            { text: 'Regular expressions in Velt, with JavaScript’s syntax and results (next release)', href: '/docs/std/text/regex/' },
+            { text: 'redis and postgres in plain Velt; sqlite through declare c', href: '/docs/packages/' },
         ],
+        track: { label: 'velt-lang/velt#2196', href: 'https://github.com/velt-lang/velt/issues/2196' },
+    },
+    {
+        title: 'Builds that compile only your code',
+        why: 'The standard library and each package are checked and compiled once per machine, or shipped prebuilt, so a build does only the program’s own code and stays fast as more of the standard library moves into Velt.',
+        inPlace: [
+            { text: 'A build cache shared by every project', href: '/docs/tooling/cli/' },
+            { text: '`velt cache warm` compiles the standard library ahead of time', href: '/docs/tooling/cli/#build-cache' },
+        ],
+        track: { label: 'velt-lang/velt#2943', href: 'https://github.com/velt-lang/velt/issues/2943' },
     },
     {
         title: 'AI and numeric workloads',
@@ -89,7 +100,7 @@ export const ROADMAP: RoadmapItem[] = [
     // Planned: decided designs, not built yet.
     {
         title: '`weak` fields',
-        detail: 'Back-pointers that don’t keep their target alive (`parent: weak Node | null`), and a compile-time warning when a type can form a reference cycle. Still without a collector.',
+        detail: 'Back-pointers that don’t keep their target alive (`parent: weak Node | null`). `weak` fields and variables are in the compiler for the next release; a compile-time warning when a type can form a reference cycle is still to come. Freeing cycles that nobody marked `weak` is a design under review.',
         area: 'language', status: 'planned', href: '/docs/book/memory/',
     },
     {
@@ -112,12 +123,22 @@ export const ROADMAP: RoadmapItem[] = [
         detail: 'Send a request body as a stream instead of building it in memory first.',
         area: 'std', status: 'planned', href: '/docs/std/net/http/',
     },
+    {
+        title: 'Official packages under `velt/`',
+        detail: 'Official packages add modules under `velt/`, as the standard library does: `http-server` becomes `velt/http/server`, so an import names the API, not where it is installed.',
+        area: 'packages', status: 'planned', href: '/docs/packages/',
+    },
 
     // Gaps: known, not designed yet.
     {
         title: 'A public package registry',
-        detail: 'Today packages come from git, a path, or a registry you run yourself (`velt registry serve`).',
+        detail: 'Today packages come from git, a path, or a registry you run yourself (`velt registry serve`). The public one will reserve root names for their owners instead of `@scopes`.',
         area: 'packages', status: 'gap', href: '/docs/tooling/packages/',
+    },
+    {
+        title: '`Intl`',
+        detail: 'There is no `Intl` object yet. `localeCompare` uses the CLDR root collation and numbers print in en-US. The goal is Node’s full-ICU behaviour for every locale and time zone, chosen at run time.',
+        area: 'std', status: 'gap', href: '/docs/book/ts-developers/',
     },
     {
         title: 'Windows on Arm',
@@ -135,7 +156,17 @@ export const ROADMAP: RoadmapItem[] = [
         area: 'tooling', status: 'gap', href: '/docs/tooling/editors/',
     },
 
-    // Shipped (newest first).
+    // Shipped (newest first). Merged but not released yet: `since` names the month.
+    {
+        title: 'TLS written entirely in Velt',
+        detail: '`fetch` over https, `connectTls` and `listenTls` run on a TLS 1.3 and 1.2 stack in Velt that verifies certificate chains, with RSA, P-256, P-384 and Ed25519 keys. No Rust TLS library is left.',
+        area: 'std', status: 'shipped', since: 'November 2026, next release', href: '/docs/std/net/',
+    },
+    {
+        title: 'Async runtime and regular expressions in Velt',
+        detail: 'The executor and event loop every program runs on (epoll, kqueue, and Windows’ AFD), and a regex engine with JavaScript’s syntax and results, are standard-library code now.',
+        area: 'std', status: 'shipped', since: 'November 2026, next release', href: '/docs/reference/async/',
+    },
     {
         title: 'Any C library through `declare c`',
         detail: 'Declare C functions, constants and structs and call them from `unsafe` code, checked against the C headers. `sqlite` uses it; `allowNative` decides which packages may.',
