@@ -147,7 +147,7 @@ export default component(() => () => {
                     <span class={`${eyebrow} text-green`}>Shipped</span>
                     <h2 id="shipped-title" class={h2}>Recently done</h2>
                     <p class="m-0 max-w-[720px] text-[17px] text-fg-3">
-                        Milestones from earlier releases. Each release's changes are on <a href="/whats-new/" class="text-cyan hover:text-cyan-hover">What's new</a>.
+                        Milestones from earlier releases, and what is already done for the next one. Each release's changes are on <a href="/whats-new/" class="text-cyan hover:text-cyan-hover">What's new</a>.
                     </p>
                 </div>
                 <div class={grid}>{shipped.map((i) => <Item key={i.title} item={i} tone="text-green" />)}</div>
