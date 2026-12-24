@@ -21,20 +21,20 @@
         "wt": "node scripts/worktree.mjs"
     },
     "dependencies": {
-        "@fontsource/inter": "^5.3.0",
-        "@fontsource/jetbrains-mono": "^5.3.0",
-        "@fontsource/space-grotesk": "^5.3.0",
+        "@fontsource/inter": "^5.3.2",
+        "@fontsource/jetbrains-mono": "^5.3.1",
+        "@fontsource/space-grotesk": "^5.3.1",
         "@sigx/mermaid": "^0.4.0",
         "@sigx/router": "^0.13.0",
-        "@sigx/server-renderer": "^1.0.1",
+        "@sigx/server-renderer": "^1.0.2",
         "@sigx/ssg": "^0.22.0",
-        "@sigx/ssr-islands": "^1.0.1",
-        "@sigx/vite": "^1.0.1",
+        "@sigx/ssr-islands": "^1.0.2",
+        "@sigx/vite": "^1.0.2",
         "hast-util-to-string": "^3.0.1",
         "mdast-util-from-markdown": "^2.1.0",
         "mermaid": "^12.2.0",
-        "shiki": "4.5.0",
-        "sigx": "^1.0.1",
+        "shiki": "4.7.0",
+        "sigx": "^1.0.2",
         "unist-util-visit": "^5.2.0"
     },
     "devDependencies": {
