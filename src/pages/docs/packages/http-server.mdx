@@ -141,7 +141,8 @@ captured, so a handler (and the callbacks it reaches) must not change such a var
 `(req) => { count++; … }` inside a function is a compile error at the `serve` call, with the
 `shared(...)` fix, as for any library function that runs a callback on other threads
 ([Async](/docs/reference/async/#tasks)). Changing a captured object (`c.n++`, `c.handle(req)`) is
-the same error. Use `shared(...)`, an `Atomic` or a `Mutex` for what requests share. A captured resource (`[Symbol.dispose]`)
+the same error. Two changes the compiler doesn't see, and they stay in that request's copy: the
+`lastIndex` of a captured `/…/g`, and a store made with `Reflect.set`. Use `shared(...)`, an `Atomic` or a `Mutex` for what requests share. A captured resource (`[Symbol.dispose]`)
 needs a `clone()`, or capture it as `shared(new Mutex(…))`.
 
 That includes a variable assigned by a sync callback the handler calls: a function value stored
