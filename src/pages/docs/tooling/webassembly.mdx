@@ -28,67 +28,54 @@ newer. `velt check --target <triple>` checks a program for either target without
 
 ## Setup
 
-Release toolchains don't include the WebAssembly runtime yet: WebAssembly builds need a
-checkout of the [Velt repository](https://github.com/velt-lang/velt) and the Rust toolchain, and
-the commands below run in that checkout. WebAssembly builds go through LLVM's `opt` and `llc` (Apple's clang has no WebAssembly backend,
-so clang is not used) and a WebAssembly linker. With rustup, everything comes from the Rust
-toolchain:
+A release toolchain builds for JavaScript hosts as it is. For WASI, add the target's pack and a
+runtime to run the module with:
 
 ```sh
-rustup component add llvm-tools                            # opt, llc
-rustup target add wasm32-wasip1 wasm32-unknown-unknown     # wasi-libc; rust-lld links wasm
-cargo build -p velt_support --target wasm32-wasip1          # the support library
-cargo build -p velt_support --target wasm32-unknown-unknown
-brew install wasmtime                                      # or https://wasmtime.dev
+velt target add wasm32-wasip1
+brew install wasmtime                # or https://wasmtime.dev
 ```
 
-The linker is the Rust toolchain's `rust-lld`, which matches the wasi-libc rustup installs (an
-older LLVM `wasm-ld` can fail on it with undefined symbols such as `__wasm_first_page_end`);
-without Rust, `wasm-ld` on `PATH`. `velt doctor` shows which one is used.
+In a toolchain built from source, `velt doctor` says whether a WebAssembly linker (`rust-lld` or
+LLVM's `wasm-ld`) was found.
 
-Overrides: `VELT_LLVM_BIN` (a directory with `opt` and `llc`), `VELT_LINKER` (`wasm-ld`),
-`VELT_WASI_SYSROOT` (a directory with wasi-libc's `crt1-command.o` and `libc.a`), `VELT_SUPPORT_LIB`
-(the support library), `VELT_WASM_RUNNER` (runs WASI modules for `velt run`).
+Overrides: `VELT_LLVM_BIN` (a directory with LLVM's `opt` and `llc`, 16 or newer, 19 for
+[several threads](#several-threads)), `VELT_LINKER` (`wasm-ld`), `VELT_WASI_SYSROOT` (a directory with
+wasi-libc's `crt1-command.o` and `libc.a`), `VELT_WASM_RUNNER` (runs WASI modules for `velt run`).
+
+`velt build --release` leaves the function names out of the module, so the stack a browser shows at
+a trap has numbers. Add `-g` to keep them.
 
 ## What works
 
-The language and the standard library as on native targets, single-threaded:
+The language and the standard library work as on native targets, with promises, timers and tasks in
+the same order. A program has one thread, unless a browser build asks for
+[more](#several-threads).
 
-- `async`/`await`, `spawn`, `Promise.all`, `sleep` and `yieldNow` run on a current-thread
-  executor (tasks interleave at `await` points; `shared` and `Mutex` work, with one thread);
-- `velt/fs` uses the WASI file system (`velt run` grants the current directory);
-  `velt/process` arguments and environment, `performance.now()` and `Date.now()` work on both
-  targets;
-- `Math.random()` and `velt/random` work (seeded from WASI's random source, or the clocks in the
-  browser); local time is UTC (`Date`'s local getters, `velt/time`'s `localParts()`), since
-  there is no time zone;
-- on a JavaScript host, `fetch` goes through the host's own `fetch` (the browser's, Node's,
-  Deno's or the Worker's), with the same API and errors as natively
-  ([`fetch`](/docs/std/net/http/)). The host follows redirects, decodes compressed bodies and
-  applies its own rules (a browser's CORS and forbidden headers), and `ca` is not supported. The
-  glue provides it, so the embedder passes nothing for it;
-- on a JavaScript host, a program calls functions the host provides, sync or `async`
-  ([host functions](/docs/reference/host-functions/));
-- panics print `panic: …` and exit with 101, like native programs.
+| | WASI (`wasm32-wasip1`) | JavaScript host (`wasm32-unknown-unknown`) |
+|---|---|---|
+| `async`, `spawn`, timers, `shared`, `Mutex`, channels | yes | yes |
+| Random numbers, `velt/crypto`, UUIDs | yes | yes |
+| `Date.now()`, `performance.now()` | yes; local time is UTC | yes; local time is UTC |
+| Whole files and directories of `velt/fs` | yes, in the directories the runtime grants (`velt run` grants the current one) | no: `ENOTSUP` |
+| Environment variables | the runtime's | empty at the start; the program can set them |
+| `cwd()`, `chdir()` | yes | no: `ENOTSUP` |
+| `fetch` | no: `ENOTSUP` | the host's own |
+| [Host functions](/docs/reference/host-functions/) | no | yes |
+| TCP, UDP, DNS, child processes | no: `ENOTSUP` | no: `ENOTSUP` |
+| Packages with [native code](/docs/book/native-packages/) | no: a compile error | only [functions JavaScript calls](#calling-the-program-from-javascript) |
 
-Differences from native targets and Node:
-
-- `resolve()` of a `new Promise` resumes the code awaiting it as a microtask, as natively; a
-  shared promise settling resumes its waiters at the executor's next step instead, and `.then`
-  callbacks and `queueMicrotask` jobs around a later `resolve` can run in a different order from
-  Node's.
-- A promise passed where a `Promise<unknown>` is expected and kept that way (in a
-  `Set<Promise<unknown>>`, say) reports its rejection as its own when nothing awaits it there,
-  even if the program handled the rejection through the original
-  promise. Await or `catch` the kept promise too.
-
-**Not available**: TCP sockets, child processes and the database packages; the link fails with
-a note naming the missing runtime function. The [`velt/net/http/server`](/docs/packages/http-server/)
-package's `serve` runs only in a [`--host` build](#javascript-platforms-velt-build---host).
-Packages with [native code](/docs/book/native-packages/) can't be used (``package `velt/db/sqlite` has
-native code, which cannot be used for WebAssembly (wasm32-wasip1)``). On `wasm32-wasip1`,
-`fetch` links but rejects with `IoError` `ENOTSUP` (there is no network), so code that only
-builds `Response`s runs. Browser modules have no file system.
+- What isn't there builds and fails when it is called, with an `IoError` of the code in the table, so a
+  program can catch it.
+- `fetch` has the same API and errors as natively ([`fetch`](/docs/std/net/http/)). The host follows
+  redirects, decodes compressed bodies and applies its own rules (a browser's CORS and forbidden
+  headers). `ca` is not supported.
+- A panic prints `panic: …` and ends the program with the code 101.
+  [`catchPanic`](/docs/std/task/) can't catch one here: the program ends all the same.
+- There is no cycle collector on a JavaScript host: use `weak` for a
+  [reference back](/docs/reference/memory/#weak-references).
+- The [`velt/net/http/server`](/docs/packages/http-server/) package's `serve` runs in a
+  [`--host` build](#javascript-platforms-velt-build---host).
 
 A package that needs different code on a JavaScript host keeps it in a conditional import:
 the condition `js` selects the file for `wasm32-unknown-unknown` builds, `wasm` for both
@@ -109,7 +96,8 @@ const code = await runVelt(fetch("hello.wasm"), {
 ```
 
 `runVelt` instantiates the module, runs `main` and resolves to the exit code; output arrives as
-bytes per stream (1 = stdout, 2 = stderr). `imports` holds the functions the program's
+bytes per stream (1 = stdout, 2 = stderr). Without `write`, it goes to the console line by line.
+`imports` holds the functions the program's
 [host functions](/docs/reference/host-functions/) call, by import module; a host function the
 program imports that `imports` lacks stops `runVelt` before `main` runs. `velt run` passes
 none, so a program that calls host functions needs an embedder that does.
@@ -131,6 +119,116 @@ Embedders that drive the module themselves use `loadVelt(source, host)`: it inst
 module without running it and gives `enter(f)`, which runs a call into the module
 (`exports.velt_start()` starts `main`), and `done`, the promise of the exit code (it rejects
 with what a host function threw).
+
+## Several threads
+
+With `--threads`, or `build: { wasm: { threads: true } }` in the program's
+[`package.velt`](/docs/tooling/manifest/#build), spawned tasks run on several threads in the browser.
+The program is the one you would write for a native build:
+
+```ts title="main.velt"
+function countPrimes(from: i64, to: i64): i64 {
+  let n: i64 = 0;
+  for (let i = from; i < to; i++) {
+    let prime = i > 1;
+    for (let d: i64 = 2; d * d <= i; d++) {
+      if (i % d == 0) {
+        prime = false;
+        break;
+      }
+    }
+    if (prime) {
+      n++;
+    }
+  }
+  return n;
+}
+
+async function main() {
+  const parts: Promise<i64>[] = [];
+  for (let i: i64 = 0; i < 4; i++) {
+    parts.push(spawn(async () => countPrimes(i * 25_000, (i + 1) * 25_000)));
+  }
+  let total: i64 = 0;
+  for (const n of await Promise.all(parts)) {
+    total += n;
+  }
+  console.log(total); // 9592
+}
+```
+
+```sh
+velt build --release --threads --target wasm32-unknown-unknown main.velt
+```
+
+The build writes a second script, `velt_threads.mjs`, and the page starts the program with its
+`runVelt`:
+
+```html title="index.html"
+<pre id="out"></pre>
+<script type="module">
+  import { runVelt } from "./velt_threads.mjs";
+  const text = new TextDecoder();
+  await runVelt(fetch("main.wasm"), {
+    write: (stream, bytes) => { document.getElementById("out").textContent += text.decode(bytes); },
+  });
+</script>
+```
+
+A browser lets a page share memory between threads only if the server sends two headers, with the page
+and with its scripts:
+
+```text
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+Without them the same files still work, on one thread, and the console says why. With them, pictures
+and scripts from other sites load only if those sites allow it (CORS, or a
+`Cross-Origin-Resource-Policy` header).
+
+- The whole program runs in Web Workers, never on the page's own thread, so a long computation
+  doesn't freeze the page. There are as many as the machine has cores, at most 16, or as many as
+  `runVelt(source, { workers: 4 })` says.
+- `main` and every [host function](/docs/reference/host-functions/) run on worker 0. A host function
+  called from another worker ends the program; give its task to worker 0 with
+  `spawn(task, { worker: 0 })`.
+- The host functions come from a module of yours, as functions can't be sent to a worker:
+  `runVelt(source, { host: new URL("./host.mjs", import.meta.url), data, transfer })`. The module's
+  default export gets `data` and returns what `imports` would hold. An `OffscreenCanvas` goes in
+  `data` and `transfer`.
+- `velt run --threads --target wasm32-unknown-unknown` runs the program with threads in Node.
+
+## Calling the program from JavaScript
+
+A function marked with [`export`](/docs/std/ffi/#functions-c-calls-by-name) is an export of the
+module, which JavaScript calls after `main` ran. As for C, it is in a package with a `native` field
+(`native: { c: {} }`) that the program lists in `allowNative`:
+
+```ts ignore title="src/lib.velt"
+import { export as wasmExport } from "velt/ffi";
+
+@wasmExport("add")
+function add(a: f64, b: f64): f64 {
+  return a + b;
+}
+```
+
+```js
+import { loadVelt } from "./velt_web.mjs";
+
+const program = await loadVelt(fetch("app.wasm"));
+program.enter(() => program.exports.velt_start()); // runs main
+await program.done;
+console.log(program.exports.add(2, 3)); // 5
+```
+
+Numbers and pointers cross, and an `i64` or `u64` is a `BigInt`. JavaScript reads every integer as
+signed: `f() >>> 0` is the value of a `u32`. Such functions are for JavaScript hosts only, not WASI.
+
+A page that has workers of its own can open a `--threads` module in each of them, over one shared
+memory, with `openVelt(source, { memory, first })` of `velt_threads.mjs`. One worker opens it with
+`first: true`, before the others; that one runs `main`.
 
 ## JavaScript platforms: `velt build --host`
 
@@ -185,5 +283,4 @@ An editor with examples, a Run button and an output pane. The compiler is native
 and a linker), so the playground compiles on the server (the `velt playground` process) and the
 page runs the resulting module in a Web Worker in your browser. Only standard library
 (`velt/…`) imports are accepted. Anyone who can reach the port can compile programs (which run in their own browser,
-not on the server); keep the default `127.0.0.1` unless you mean to share it. The playground
-needs the browser runtime: `cargo build -p velt_support --target wasm32-unknown-unknown`.
+not on the server); keep the default `127.0.0.1` unless you mean to share it.

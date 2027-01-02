@@ -214,8 +214,7 @@ conversions does. `p.then(f)` is
 another promise. Identity stays on the task that holds the promise: holders handed to another
 task (a `Set` of promises passed to `spawn`) are other promises there, each its own, so a set
 moved to a spawned task does not find its own elements; a promise converted for an argument of a
-spawned call is not the promise it converts. On WebAssembly a converted promise reports its
-rejection as its own ([WebAssembly](/docs/tooling/webassembly/)).
+spawned call is not the promise it converts.
 
 #### Shared promises and tasks
 
@@ -470,10 +469,7 @@ next to them. Async generators take Node's steps (a `yield` awaits its value, `r
 before it closes the body), except for calls queued behind a running one: such a call starts one
 step later than in Node, and the code after an `await` of an earlier call can run after it
 rather than before (so a queued `return()` may run its `finally` blocks first). A promise settled from another task resumes its waiters at that
-task's next step (the tasks run in parallel; there is no order between them). On WebAssembly, a
-shared promise that settles resumes its other awaiters at the next step, so they can run after
-callbacks queued later than in Node; `.then` callbacks and `queueMicrotask` jobs around a
-`resolve` called later can also run in a different order from Node's.
+task's next step (the tasks run in parallel; there is no order between them).
 
 ```ts
 class Failed extends Error {}

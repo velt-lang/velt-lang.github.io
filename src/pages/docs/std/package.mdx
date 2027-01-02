@@ -34,8 +34,8 @@ type-checking the file; these types document the same fields (a test keeps them 
 | `Dependency` | `string` (a semver requirement, or `"workspace"` in a workspace member) or a `DependencySource` |
 | `DependencySource` | `{ version?: string; path?: string; git?: string; branch?: string; tag?: string; rev?: string }` |
 | `Jsx` | `{ importSource?: string }` |
-| `Native` | `{ path?: string; targets?: string[]; wasm?: boolean }` |
-| `Build` | `{ cpu?: string }` ([CPU](/docs/tooling/platforms/#cpu)) |
+| `Native` | `{ c?: Record<string, CLibrary>; targets?: string[]; prebuilt?: { url: string } }` |
+| `Build` | `{ cpu?: string; wasm?: { threads?: boolean } }` ([`build`](/docs/tooling/manifest/#build)) |
 | `Workspace` | a `velt.workspace.velt`: `members` (globs), and the optional `velt`, `registry`, `dependencies` the members share ([workspaces](/docs/tooling/packages/#workspaces)) |
 
 The fields and their rules are in [`package.velt`](/docs/tooling/manifest/).

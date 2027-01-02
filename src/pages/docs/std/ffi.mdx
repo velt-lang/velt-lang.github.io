@@ -149,8 +149,9 @@ function onRow(n: i32): i32 {
 
 The function takes and returns numbers, `bool` and pointers, throws nothing, and uses no module
 state, since C may call it on any thread. With `{ thread: "first" }` it may use module state, and
-only the program's first thread may call it. A panic in it ends the program. A call by name works in
-neither `velt dev` nor a debug build on Windows nor WebAssembly.
+only the program's first thread may call it. A panic in it ends the program. C can't call it by name
+under `velt dev`, nor in a debug build on Windows. In a module for a JavaScript host,
+[JavaScript calls it](/docs/tooling/webassembly/#calling-the-program-from-javascript).
 
 ## Buffers C keeps
 

@@ -60,7 +60,7 @@ declare c("c", { errno: true }) function close(fd: i32): i32;
 - Parameters are plain: type parameters and optional parameters are errors, and so is a rest
   parameter other than [`...args: CVarArgs`](#variadic-functions). An `async` one is an
   [async call](#async-calls).
-- On WebAssembly targets there are no C libraries, so a call of a C function (or a read of a C
+- On WebAssembly targets there are no C libraries of a package's own, so a call of a C function (or a read of a C
   constant) is an error naming it.
 
 ### What crosses

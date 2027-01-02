@@ -175,7 +175,7 @@ the data, Seastar or Orleans style) pins each shard to a worker and its callers 
 call never wakes another thread.
 
 - `workerCount(): i64`: how many workers run tasks: `VELT_THREADS`, else the number of cores the
-  process may use (1 on WebAssembly), fixed for the process. On Linux that follows the process's CPU
+  process may use (1 on WebAssembly, unless a browser build has [threads](/docs/tooling/webassembly/#several-threads)), fixed for the process. On Linux that follows the process's CPU
   affinity and its container's CPU limit, rounded up: `docker run --cpus 1.5` gives 2. The spare workers the runtime adds while every worker
   is busy (below) are not counted, so an array sized by `workerCount()` at start-up has a slot
   for every `currentWorker()`. A worker's thread starts when there is work for it.

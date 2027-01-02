@@ -106,6 +106,8 @@ velt run   [<file.velt>] [--release] [-g] [--target <triple>] [--static] [--cpu 
   ([Cross-compiling](/docs/tooling/platforms/#cross-compiling)).
 - `--static` builds a Linux executable that loads no shared library, for small containers
   ([Static Linux executables](/docs/tooling/platforms/#static-linux-executables)).
+- `--threads` runs the program's tasks on [several threads](/docs/tooling/webassembly/#several-threads)
+  in the browser, with `--target wasm32-unknown-unknown`.
 - `--host <package>` builds for the JavaScript platform of a host package among the
   dependencies (`velt build --release --host velt/cloudflare/host` for Cloudflare Workers): its
   target, and its condition for conditional imports. The output is a directory,

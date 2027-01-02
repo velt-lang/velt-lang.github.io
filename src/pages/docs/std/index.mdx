@@ -151,8 +151,8 @@ support library beside them, with the memory allocator. You can read a module's 
 ## WebAssembly
 
 On the WebAssembly targets the language and the pure modules work as on native targets, and
-`velt/fs` uses the WASI file system. TCP, child processes and the native code of the database
-packages are not available. On a JavaScript host (`wasm32-unknown-unknown`), `fetch` goes
+`velt/fs` uses the WASI file system. TCP, UDP, DNS and child processes fail with `ENOTSUP`, and the
+native code of the database packages is not available. On a JavaScript host (`wasm32-unknown-unknown`), `fetch` goes
 through the host's own `fetch` ([On JavaScript hosts](/docs/std/net/http/#on-javascript-hosts)),
 and [`velt/host`](/docs/std/host/) passes JS values to and from the host functions a program
 declares; on `wasm32-wasip1`, `fetch` rejects with `IoError` `ENOTSUP` (no network)

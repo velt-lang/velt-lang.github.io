@@ -314,8 +314,8 @@ allow it in package.velt, if you trust it: allowNative: ["velt/db/sqlite"]
   `velt add` of a package with native code fails until the list names it, printing the line to
   add. `velt install` and `velt update` print a note when a package's native code changes.
 
-When `velt check` passes, it ends with what the list allows: each package's C libraries, whether
-it has a Rust crate, and each piece of its unsafe code by file and line
+When `velt check` passes, it ends with what the list allows: each package's C libraries
+and each piece of its unsafe code by file and line
 ([what a program trusts](/docs/tooling/packages/#what-a-program-trusts)).
 
 ## `build`
@@ -331,6 +331,8 @@ How the package's program is built. Only the root package's applies.
   `"znver4"` ([CPU](/docs/tooling/platforms/#cpu)). `--cpu` and `VELT_CPU` take precedence, and a CPU of
   another architecture does not apply to a build for this one (`"x86-64-v3"` leaves arm64
   builds at their default, `"neoverse-n1"` x86_64 builds at x86-64-v2).
+- `wasm: { threads: true }`: a build for the browser runs its tasks on
+  [several threads](/docs/tooling/webassembly/#several-threads), as `velt build --threads`.
 
 ## `workers`
 
