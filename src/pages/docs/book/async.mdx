@@ -221,6 +221,9 @@ console.log(parts.reduce((a, b) => a + b, 0)); // 7999999
 
 ## Sharing state between tasks
 
+What a task may change, and the ways to get a change across, are in
+[Tasks and shared state](/docs/book/workers/). In short:
+
 Spawned tasks run in parallel, so the compiler doesn't let them modify captured variables
 ("this async closure modifies captured `n`, so it must stay on the task that created it", with
 the `spawn` it reaches), and an object a task captures is copied for it (a structured clone)

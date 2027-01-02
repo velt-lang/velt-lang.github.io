@@ -165,6 +165,10 @@ console.log("still running");
 
 ## Task placement
 
+To give each worker its own copy of a handler and of the program's module variables, use
+`installOnWorkers(value)`, whose `spawnOn(worker, run)` starts `run(copy)` on a worker
+([Handlers on every core](/docs/book/workers/#handlers-on-every-core)).
+
 `workerCount()` and `currentWorker()`, with `spawn(p, { worker })` (a built-in), place tasks on
 workers: the threads that run tasks. A sharded program (one task per worker owning a slice of
 the data, Seastar or Orleans style) pins each shard to a worker and its callers next to it, so a
@@ -174,7 +178,7 @@ call never wakes another thread.
   process may use (1 on WebAssembly), fixed for the process. On Linux that follows the process's CPU
   affinity and its container's CPU limit, rounded up: `docker run --cpus 1.5` gives 2. The spare workers the runtime adds while every worker
   is busy (below) are not counted, so an array sized by `workerCount()` at start-up has a slot
-  for every `currentWorker()`.
+  for every `currentWorker()`. A worker's thread starts when there is work for it.
 - `currentWorker(): i64`: the worker running this task, always `0` to `workerCount() - 1`; `0`
   outside a task. A task pinned with `spawn(p, { worker })` stays on its worker; any other task
   may move at any `await`. A spare worker reports one of these indices too, so two tasks running

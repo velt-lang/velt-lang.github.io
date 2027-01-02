@@ -234,6 +234,10 @@ Panics are bugs, not errors: an index out of bounds, integer division by zero, `
 They print `panic: … at file:line:col` and exit with code 101. A `catch` doesn't take one
 ([`catchPanic`](/docs/std/task/) does, for a server that has to go on).
 
+**Arguments out of range.** `s.repeat(-1)`, `x.toFixed(200)`, `x.toString(99)`, `xs.with(9, v)` and
+`toISOString()` of an invalid date throw Node's `RangeError` to a `catch` in the same function. Without
+one there, also when a caller has one, they end the program as a panic does.
+
 A failed `assert`, `assertEq` or `assertThrows` throws an `AssertionError`, as Node's `assert`
 does. A function with a `throws` clause that calls one names it
 (`throws ParseError | AssertionError`), or checks with `if (!cond) panic(msg)`.

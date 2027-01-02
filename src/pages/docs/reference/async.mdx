@@ -253,15 +253,20 @@ class Counter {
   n = 0;
 }
 
-async function bump(c: Counter): Promise<number> {
-  c.n++;
-  return c.n;
+async function next(c: Counter): Promise<number> {
+  return c.n + 1;
 }
 
 const c = new Counter();
-const t = spawn(bump(c));
-console.log(await t, c.n); // 1 0
+const t = spawn(next(c)); // works on a copy of c
+c.n = await t;
+console.log(c.n); // 1
 ```
+
+A task that changes its copy of a value, where the program surely reads that part of the original
+afterwards, is a compile error: the change would be lost. So is a change the program makes after the
+`spawn` to something the task reads later. Return what the task computes, or share the value
+([Tasks and shared state](/docs/book/workers/)).
 
 A view of an object (an `any` converted to an object type, [Types](/docs/reference/types/)) is
 copied with its object: the task writes to its copy, and the object here, converted again, is a
@@ -557,9 +562,9 @@ ending the stream is always an explicit `close()` (or `stop()`).
 | [`CopyReader`](/docs/packages/postgres/) (the `velt/db/postgres` package) | `for await (const chunk of reader)` | the end of the `COPY` |
 
 ```ts
-import { channel, Channel, ChannelClosed } from "velt/sync";
+import { channel, Channel } from "velt/sync";
 
-async function produce(out: Channel<i64>): Promise<void> throws ChannelClosed {
+async function produce(out: Channel<i64>): Promise<void> {
   for (let i = 1; i <= 3; i++) {
     await out.send(i * i);
   }
@@ -583,7 +588,14 @@ async generators, which a direct `for await` runs inside the caller (no allocati
 `f` as a task of its own on any core, and a spawned task runs even if nobody awaits it.
 `spawn(c ? f(x) : g(y))` spawns the call the condition picks, like
 `c ? spawn(f(x)) : spawn(g(y))`. A promise that already started (`const p = f(); spawn(p)`)
-stays on the task that started it. A promise that goes to another task (`spawn(p)`,
+stays on the task that started it.
+
+What gets a task of its own is the call written in `spawn`. When `go` is not async, `spawn(go(c))`
+calls `go` first, on the task that spawns, as in Node, and an async call that `go` returns runs there
+too. To run it on a task of its own, write `spawn(async () => go(c))`. The same goes for a call through
+an interface or a function value.
+
+A promise that goes to another task (`spawn(p)`,
 `spawn(g(p))`, a channel), and a task's own result awaited through its join handle, deliver
 the value there as a transferred one: moved if the task that produced it no longer references
 it (a promise it started still may), else a copy made where it was produced, so two tasks never
@@ -596,7 +608,8 @@ the spawn. Every task stays on the worker it started on unless that worker is bu
 share its work, so a caller pinned next to the task it talks to never wakes another thread.
 
 Tasks exchange values through channels ([`velt/sync`](/docs/std/sync/channel/)): typed,
-bounded or unbounded queues where `send` waits while a bounded channel is full.
+bounded or unbounded queues where `send` waits while a bounded channel is full. A value the sender
+goes on using is copied as it is sent.
 
 Output from different tasks interleaves line by line: a `console.log` line is never split by
 another task's output. Lines a task prints before it hands work to another task come before
@@ -645,6 +658,14 @@ capture or object holding it) must not modify what it captured. The error names 
 ```text
 error: this async closure modifies captured `count`, so it must stay on the task that created it
   --> main.velt:9:9: but it reaches `spawn` here
+```
+
+A generator function that changes what it captured follows the same rule. Where the compiler can't
+follow the closure (it is a parameter, or inside an `any` or an object), the program stops when the
+closure goes to the other task, if the task that made it still holds the closure or the variable:
+
+```text
+panic: a closure that changes captured `count` (at main.velt:8:5) went to another task, and the variable is still held by the task that made it: each would change a copy of its own. …
 ```
 
 An async closure that never leaves its task may: its calls run as started promises on that
@@ -953,7 +974,8 @@ Two uses of the caller's objects are compile errors:
 ### `Mutex`
 
 `shared(new Mutex<T>(x))` with `m.with((v) => …)` is a synchronous lock. The callback gets the
-value itself (assigning `v` updates it), returns a result, and must not be async.
+value itself (assigning `v` updates it), returns a result, and must not be async. An error it throws
+reaches the caller and releases the lock; what it had changed stays changed.
 
 ```ts
 class Stats {
@@ -980,7 +1002,9 @@ converted to `any`, `unknown` or `object`
 it without the lock, also not through a type parameter (a generic function printing its `T` is
 refused where it is called with one).
 
-A `Mutex` or `RwLock` is shared through its `shared(...)` handle, never by value: binding one
+A `Mutex` or `RwLock` is shared through its `shared(...)` handle, never by value. A value that holds a
+lock of its own can't go to another task (``a `Counter` cannot be passed to another task: it holds a
+lock``), as the copy would have a second lock. Binding one
 held by value to another name inside a closure (`const q = m`), or passing one as a generic `T`
 that a closure holds, is an error (``this shares a `Mutex` held by value``).
 

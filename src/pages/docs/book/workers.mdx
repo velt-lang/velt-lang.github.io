@@ -1,0 +1,183 @@
+---
+title: "Tasks and shared state"
+description: "What a spawned task gets, how a change made in one task reaches another, and how the handlers of a server run on every core."
+layout: "docs"
+category: "The book"
+order: 85
+navTitle: "Tasks and workers"
+---
+
+import { Callout } from '@/components/mdx';
+
+# Tasks and shared state
+
+`spawn` runs work on another core, at the same time as the rest of the program. This page says what
+such a task gets, and how a change made in one task reaches another.
+
+## A task works on a copy
+
+What a task uses is copied for it, as `structuredClone` copies, when the program still holds the
+original. So two cores never write to one object, and you need no locks around ordinary values.
+Return what the task computes:
+
+```ts
+function sumTo(n: number): number {
+  let sum = 0;
+  for (let i = 1; i <= n; i++) sum += i;
+  return sum;
+}
+
+const parts = await Promise.all([10, 100].map((n) => spawn(async () => sumTo(n))));
+console.log(parts); // [ 55, 5050 ]
+```
+
+A change to the copy isn't seen by the program. Where the compiler sees that you would miss it, the
+program doesn't compile:
+
+```ts error
+class Counter {
+  n = 0;
+  bump() {
+    this.n++;
+  }
+}
+
+async function main(): Promise<void> {
+  const c = new Counter();
+  await spawn(async () => c.bump()); // error: the spawned task changes `n` of `c` … the change is lost
+  console.log(c.n);
+}
+await main();
+```
+
+Where it can't see it, as when the function comes in as a parameter, the program stops at the
+`spawn` with a message that names the variable:
+
+```text
+panic: a closure that changes captured `count` (at main.velt:2:30) went to another task, and the
+variable is still held by the task that made it: each would change a copy of its own. …
+```
+
+<Callout kind="warn" title="What nobody reports">
+
+In a few shapes a change is lost without a message:
+
+- a listener that changes its own object, kept in another object's list that a task calls;
+- a change through an interface that several classes implement, or through a list of interface values;
+- an object that a task reads through a function held as `any`, and that the program changes after the
+  `spawn`: the task reads the old value.
+
+Use one of the three ways below for state that several tasks use.
+
+</Callout>
+
+## Three ways to get a change across
+
+**Return it.** The result of the task is the simplest way, as above.
+
+**Share it.** `shared(new Mutex(…))` is one value for all tasks. `with` gives it to one of them at a
+time:
+
+```ts
+async function main(): Promise<void> {
+  const state = shared(new Mutex({ visits: 0 }));
+  const jobs: Promise<void>[] = [];
+  for (const n of [1, 2, 3]) {
+    jobs.push(spawn(async () => {
+      state.with((s) => { s.visits += n; });
+    }));
+  }
+  await Promise.all(jobs);
+  console.log(state.with((s) => s.visits)); // 6
+}
+await main();
+```
+
+- Keep the callback short: it can't `await`, and can't use module variables.
+- When it throws, the error reaches the caller's `catch`, and the lock is free again. What it had
+  changed stays changed.
+- What it returns is a copy.
+- A lock that goes to another task has to be in `shared(…)`; one that isn't is a compile error.
+
+Use `shared(new RwLock(…))` for what is read much more than written: all readers run at once, and
+`read` can't change the value. For a count, `shared(0)` with `add` is enough
+([all the rules](/docs/reference/async/#thread-safety)).
+
+**Send it.** A [channel](/docs/std/sync/channel/) hands values from task to task. A value you go on
+using is copied as it is sent, so the other side sees it as it was:
+
+```ts
+import { channel } from "velt/sync";
+
+const states = channel<{ step: number }>();
+const s = { step: 1 };
+await states.send(s);
+s.step = 2;
+await states.send(s);
+states.close();
+for await (const x of states) {
+  console.log(x.step); // 1, then 2
+}
+```
+
+In Node, tasks of one thread would share the object. Between Node's worker threads, `postMessage`
+copies, as Velt does.
+
+## Module variables are shared
+
+A variable at the top of a file is one for the whole program, as in Node, and no change to it is
+lost:
+
+```ts
+let done = 0;
+await Promise.all([1, 2, 3].map((n) => spawn(async () => { done += n; })));
+console.log(done); // 6
+```
+
+Tasks take turns on such variables, so code that uses them runs on one core at a time.
+
+## Handlers on every core
+
+A server wants its handler on every core, without taking turns. `installOnWorkers` gives each
+**worker**, a thread that runs tasks, its own copy of a value and of the program's module variables.
+That is how Node's worker threads work, except that your files run only once. The
+[HTTP server](/docs/packages/http-server/) does this for you; in a server of your own:
+
+```ts
+import { installOnWorkers, workerCount } from "velt/task";
+
+const greeting = "hello";
+const handler = installOnWorkers((name: string) => `${greeting} ${name}`);
+
+const jobs: Promise<string>[] = [];
+for (let w = 0; w < workerCount(); w++) {
+  jobs.push(handler.spawnOn(w, async (h) => h(`from ${w}`)));
+}
+console.log((await Promise.all(jobs))[0]); // hello from 0
+```
+
+`spawnOn(worker, run)` starts `run` on that worker with its copy. The task stays there, and so do the
+tasks it starts.
+
+Set everything up before the install. The compiler refuses a handler that changes a module variable,
+and a variable that changes after the install, since the other workers wouldn't see it:
+
+```text
+error: request handlers change `hits`, but each worker would have its own copy of it
+```
+
+Three ways out:
+
+- `shared(0)`, or `shared(new Mutex(…))`, for a value all workers use.
+- `workers.process` in [`package.velt`](/docs/tooling/manifest/#workers) lists files whose variables
+  stay one for the whole process. Handlers take turns on them.
+- `workers.perWorker` lists files where each worker may keep its own, such as a cache.
+
+`velt check` also warns where a captured object may change after the install.
+
+## How many workers
+
+One for each core the process may use; a container's CPU limit counts. `VELT_THREADS` sets another
+number. A worker's thread starts when there is work for it, so an idle program has two threads.
+[`velt/task`](/docs/std/task/#task-placement) says which worker runs what, and how to pin a task to
+one.

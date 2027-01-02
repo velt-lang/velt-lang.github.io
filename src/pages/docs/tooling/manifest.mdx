@@ -317,6 +317,30 @@ How the package's program is built. Only the root package's applies.
   another architecture does not apply to a build for this one (`"x86-64-v3"` leaves arm64
   builds at their default, `"neoverse-n1"` x86_64 builds at x86-64-v2).
 
+## `workers`
+
+```ts ignore
+workers: {
+  process: ["src/store.ts"],
+  perWorker: ["src/cache.ts"],
+  checked: ["billing"],
+},
+```
+
+Where the module variables live when a handler runs on every worker, as an
+[HTTP server](/docs/packages/http-server/)'s does ([Tasks and shared state](/docs/book/workers/#handlers-on-every-core)).
+Only the root package's applies.
+
+- `process`: files whose variables stay one for the whole process, as in Node. Handlers take turns on
+  them.
+- `perWorker`: files where each worker keeps its own, such as a cache. A change one worker makes isn't
+  seen by the others.
+- `checked`: dependencies, by name, that are checked as the package's own code is. Other dependencies
+  get a copy per worker without a check.
+
+Paths are relative to the package's root, with the extension. A file is in one list at most. In a file
+in neither, a handler that changes a module variable is a compile error.
+
 ## `tsCompat`
 
 ```ts ignore
