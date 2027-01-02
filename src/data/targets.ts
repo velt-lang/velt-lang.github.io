@@ -128,7 +128,7 @@ console.[[f:log]]([[f:greet]]([[s:"Ada"]]));`,
         headline: 'The same server, deployed to the edge.',
         body: '`velt build --host` builds for a JavaScript platform described by a host package. `velt/cloudflare/host` is the first: the output is a Worker, ready for wrangler.',
         facts: [
-            "`http-server`'s `serve` runs with no change to the program",
+            "The HTTP server's `serve` runs with no change to the program",
             'A host package is an ordinary package: new platforms need no compiler change',
         ],
         chips: ['R2', 'D1', 'KV', 'Cache', 'Durable Object stubs'],
@@ -138,7 +138,7 @@ console.[[f:log]]([[f:greet]]([[s:"Ada"]]));`,
             { file: 'src/main.velt', code: SERVER, same: true },
             {
                 file: 'terminal',
-                code: `[[c:# package.velt depends on http-server, cloudflare, velt/cloudflare/host]]
+                code: `[[c:# package.velt depends on velt/net/http/server, velt/cloudflare, velt/cloudflare/host]]
 [[c:$]] velt build --release --host velt/cloudflare/host
 [[c:$]] cd target/velt/app-workers && npx wrangler deploy`,
             },

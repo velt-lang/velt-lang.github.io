@@ -447,9 +447,9 @@ console.[[f:log]](user.name);`,
                 file: 'terminal',
                 link: 'The cloudflare package',
                 href: '/docs/packages/cloudflare/',
-                what: 'The same `http-server` program deploys to Cloudflare Workers, with a `cloudflare` package for R2, D1, KV, the cache and Durable Object stubs.',
+                what: 'The same HTTP server program deploys to Cloudflare Workers, with the `velt/cloudflare` package for R2, D1, KV, the cache and Durable Object stubs.',
                 ts: 'A Workers-specific framework and its own APIs.',
-                code: `[[c:# package.velt depends on http-server, cloudflare, velt/cloudflare/host]]
+                code: `[[c:# package.velt depends on velt/net/http/server, velt/cloudflare, velt/cloudflare/host]]
 [[c:$]] velt build --release --host velt/cloudflare/host
 [[c:$]] cd target/velt/app-workers && npx wrangler deploy`,
             },
