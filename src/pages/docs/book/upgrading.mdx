@@ -206,7 +206,7 @@ These build as before and behave differently. Most of them now do what Node does
 | `xs.length as u8` with 300 elements | `44` | `255`: the cast stops at the largest value |
 | `Math.sqrt(x)` of an `f32` | an `f64` | an `f32`. Write `Math.sqrt(x as number)` for the full precision |
 | `fetch` with `HTTPS_PROXY` set | connects directly | uses the proxy. `NO_PROXY=*` turns that off |
-| `startTls` | takes any certificate | checks the server's certificate |
+| `startTls` | needs `verify: false` and checks nothing | checks the server's certificate. Take `verify: false` out, and give `serverName` |
 | `velt test --filter x` where nothing matches | exit code 0 | exit code 5, or 0 with `--pass-with-no-tests` |
 
 ## Settings with new names
