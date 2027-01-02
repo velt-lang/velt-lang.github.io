@@ -43,35 +43,35 @@ function fib(n: i64): i64 {
 class ParseError extends Error {}
 class Overflow extends Error {}
 
-function digit(s: string): i64 throws ParseError {   // `throws` is optional (inferred)
+function digit(s: string): i64 throws ParseError {   // `throws` is optional, and checked
   if (s == "1") return 1;
-  throw new ParseError(`bad digit: ${s}`);   // compiled to a result return: no unwinding
+  throw new ParseError(`bad digit: ${s}`);
 }
 
 function sum(xs: string[]): i64 {
   const total = xs.map((x) => digit(x)).reduce((a, b) => a + b, 0);
   if (total > 9) throw new Overflow("too big");
-  return total;                             // throws ParseError | Overflow (inferred)
+  return total;
 }
 
 try {
   console.log(fib(10), sum(["1", "1"]), sum(["1", "x"]));
-} catch (e) {                               // e: ParseError | Overflow
+} catch (e) {                               // e: Error
   if (e instanceof ParseError) console.log("parse:", e.message);   // parse: bad digit: x
   else console.log("overflow");
 }
-const r = attempt(() => digit("1"));        // i64 | ParseError: the error as a value
-console.log(r instanceof ParseError ? "no digit" : `digit ${r}`);  // digit 1
+const r = attempt(() => digit("1"));        // i64 | Error: the error as a value
+console.log(r instanceof Error ? "no digit" : `digit ${r}`);  // digit 1
 ```
 
-Errors are typed: `catch (e)` gets the exact union of what the `try` block can throw, calls
-propagate errors automatically (also out of callbacks like `map`), and a `throws` clause is
-checked when you write one ([Error handling](/docs/book/errors/)).
+Every error is an `Error`, which a `catch` tells apart with `instanceof`. Calls pass errors on,
+also out of callbacks like `map`, and a `throws` clause is checked when you write one
+([Error handling](/docs/book/errors/)).
 
 ## Classes, interfaces and structs
 
 ```ts
-struct Point {                      // a value type: copied, stored inline
+struct Point {                      // a value that doesn't change, stored inline
   x: f64;
   y: f64;
   len(): f64 { return Math.sqrt(this.x * this.x + this.y * this.y); }
@@ -100,7 +100,8 @@ function greetAll<T extends Named>(xs: T[]): string[] {   // monomorphized: stat
 
 const pets: Named[] = [new Dog("rex"), new Animal("cat")];  // interface values: dynamic dispatch
 for (const p of pets) console.log(p.greet());                 // hi rex, hi cat
-console.log(greetAll([new Dog("fido")]), Point { x: 3.0, y: 4.0 }.len());   // [ 'hi fido' ] 5
+const p: Point = { x: 3.0, y: 4.0 };
+console.log(greetAll([new Dog("fido")]), p.len());   // [ 'hi fido' ] 5
 ```
 
 Classes support `private`, `readonly`, getters and setters, `static` members, constructor

@@ -131,7 +131,7 @@ function json<T>(status: number, value: T): Reply {
 function parseBody(body: string): NewTodo {
   try {
     return JSON.parse<NewTodo>(body);
-  } catch (e) {                                  // e: JsonError
+  } catch (e) {
     throw new ApiError(400, `bad JSON: ${e.message}`);
   }
 }
@@ -162,8 +162,9 @@ function dispatch(store: Store, method: string, path: string, body: string): Rep
 function handle(store: Store, method: string, path: string, body: string): Reply {
   try {
     return dispatch(store, method, path, body);
-  } catch (e) {                                  // e: ApiError, the only thing dispatch throws
-    return json(e.status, { error: e.message });
+  } catch (e) {
+    const status = e instanceof ApiError ? e.status : 500;
+    return json(status, { error: e.message });
   }
 }
 
@@ -206,11 +207,9 @@ $ curl -X PUT localhost:8080/todos
 
 What to notice:
 
-- **Typed errors become status codes.** Everything `dispatch` can throw is an `ApiError`, so in
-  `handle`'s `catch (e)` the compiler knows `e` is an `ApiError` and `e.status` type-checks.
-  `parseBody` turns the `JsonError` that `JSON.parse` throws into an `ApiError`; without that,
-  `e` would be `ApiError | JsonError` and reading `e.status` would be a compile error until you
-  narrow it.
+- **Errors become status codes.** `dispatch` throws an `ApiError` with the status to answer, and
+  `parseBody` turns the error `JSON.parse` throws into one. In `handle`, `instanceof` finds the
+  status; any other error is a 500.
 - **`JSON.parse<NewTodo>`** checks the body's shape: a wrong type is a `JsonError`
   (`expected string at $.title`), and an optional field (`title?: string`) may be missing.
 - **Shared state is explicit.** Handlers run on several threads at once, so a handler can't

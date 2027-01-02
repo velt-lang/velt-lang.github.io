@@ -1157,7 +1157,7 @@ try {
   one set by index, also through a type alias), passed for such a parameter, pushed to a
   `Promise<T>[]` or set as a value of a `Map<K, Promise<T>>`. Each such written type (each place
   it is written) then rejects with what is stored into it, inferred over the whole program as for
-  [function types written without `throws`](/docs/reference/errors/#dynamic-calls), so awaiting
+  [function types written without `throws`](/docs/reference/errors/#checks-that-throw-a-typeerror), so awaiting
   a value read from it throws those errors and a `try` around the `await` catches them, as in
   Node. A value of that type stored into another such type takes its errors along. The result
   type of an `async` function is not such a type: it rejects with what the function throws.

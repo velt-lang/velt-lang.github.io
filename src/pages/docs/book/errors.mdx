@@ -1,6 +1,6 @@
 ---
 title: "Error handling"
-description: "Velt keeps JavaScript's throw, try, catch and finally, and adds what TypeScript can't: the compiler knows exactly which errors every call can throw."
+description: "throw, try, catch and finally work as in JavaScript. Every error is an Error, a catch tells them apart with instanceof, and a throws clause is checked by the compiler."
 layout: "docs"
 category: "The book"
 order: 90
@@ -9,13 +9,13 @@ navTitle: "Errors"
 
 # Error handling
 
-Velt keeps JavaScript's `throw`, `try`, `catch` and `finally`, and adds what TypeScript can't:
-the compiler knows exactly which errors every call can throw. There is no `unknown` in a
-`catch`, no unwinding, and no `Result` type to thread through your code.
+`throw`, `try`, `catch` and `finally` work as in JavaScript. Two things are stricter: only an
+`Error` can be thrown, and a function can promise with a `throws` clause what it lets out.
 
 ## Throwing and catching
 
-Errors are usually classes extending the built-in `Error`, which has a `message`:
+Errors are classes that extend the built-in `Error`, which has a `message`. In a `catch`, tell
+them apart with `instanceof`:
 
 ```ts
 class NotFound extends Error {
@@ -38,12 +38,11 @@ function loadUser(id: string): string {
 function describe(id: string): string {
   try {
     return `user ${loadUser(id)}`;
-  } catch (e) {                       // e: NotFound | Forbidden
+  } catch (e) {                       // e: Error
     if (e instanceof NotFound) {
       return `missing ${e.id}`;       // e is a NotFound here
-    } else {
-      return `denied: ${e.message}`;  // and a Forbidden here
     }
+    return `denied: ${e.message}`;
   }
 }
 
@@ -51,20 +50,45 @@ console.log(describe("42"), describe("7"), describe("0"));
 // user ada missing 7 denied: admins only
 ```
 
-- You don't declare what `loadUser` throws: the compiler infers `NotFound | Forbidden` and
-  gives that type to `e`.
-- Narrow `e` with `instanceof` (or `switch`, `typeof`, `==`), like any union. Once every member
-  is handled, the compiler knows the `if`/`else` chain covers all cases.
-- A call that may throw, outside a `try`, makes its caller throw the same errors. Errors
-  propagate through callbacks too: `ids.map((id) => loadUser(id))` throws what `loadUser`
-  throws.
-- `finally` runs on every path, as in JavaScript. For cleanup tied to a value, prefer
+- `e` is an `Error`, so `e.message` needs no test. Reading a field of a class before the
+  `instanceof` is an error that names the test to write.
+- A call that throws outside a `try` passes the error on to its caller, also through a callback:
+  `ids.map((id) => loadUser(id))` throws what `loadUser` throws.
+- `finally` runs on every path. For cleanup tied to a value, prefer
   [`using`](/docs/book/memory/#cleanup-runs-at-a-known-point).
+- Give a new error the old one as its cause: `new Error("can't start", { cause: e })`.
+  `console.log` prints both.
+
+## Values that are not errors
+
+`throw "busy"` doesn't compile: write `throw new Error("busy")`. A value of type `any` can hold
+anything, and so can what a `.ts` file throws. Write `e: unknown` to get the value as it was
+thrown:
+
+```ts
+function fail(reason: any): void {
+  throw reason;
+}
+
+try {
+  fail("busy");
+} catch (e: unknown) {
+  console.log(e === "busy"); // true
+}
+
+try {
+  fail("busy");
+} catch (e) {
+  console.log(e.message); // busy
+}
+```
+
+A plain `catch (e)` in a `.velt` file always gives an `Error`. In a `.ts` file it gives the thrown
+value itself, as in Node.
 
 ## `throws` clauses
 
-Write a `throws` clause when you want the compiler to hold a function to a contract, typically
-on module boundaries:
+Write a `throws` clause to hold a function to what it may let out:
 
 ```ts
 class Timeout extends Error {}
@@ -76,12 +100,28 @@ function connect(host: string): i64 throws Timeout | Refused {
 }
 ```
 
-The body may throw only what the clause allows (``` `connect` throws `Overflow`, which its
-`throws` clause does not allow ```), and callers see exactly the declared type. Function types
-carry error types too: `(x: string) => i64 throws ParseError` allows at most `ParseError`. A
-function type written without `throws`, as TypeScript writes them, throws what the functions
-stored into it throw, inferred over the whole program, so a `try` around a call through it
-catches them as in JavaScript ([Dynamic calls](/docs/reference/errors/#dynamic-calls)).
+The compiler checks the body: throwing anything else, or calling a function whose own clause
+names something else, is an error (``` `connect` throws `Overflow`, which its `throws` clause does not allow ```).
+`throws never` lets nothing out.
+
+The clause is a check of this one function. It doesn't change the type of `e` in a caller's
+`catch`, and a function type or a promise doesn't carry it: `Promise<User>` is all there is to
+write.
+
+## Failed checks throw a `TypeError`
+
+Reading a member of a missing value through an `any`, calling something that isn't a function, a
+cast that doesn't hold, a write to a frozen object: each throws a `TypeError` that a `catch`
+takes, in this function or in a caller.
+
+```ts
+const config: any = JSON.parse('{"port": 80}');
+try {
+  console.log(config.server.host);
+} catch (e) {
+  console.log(String(e)); // TypeError: Cannot read properties of undefined (reading 'host')
+}
+```
 
 ## Errors as values
 
@@ -104,48 +144,46 @@ const prices = new Map<string, i64>();
 prices.set("tea", 3);
 const r = lookup(prices, "milk");
 if (r instanceof NotFound) {
-  console.log("no price for", r.key);
+  console.log("no price for", r.key); // no price for milk
 } else {
   console.log(r + 1);
 }
 ```
 
-Or turn any throwing call into a value with `attempt`:
+Or turn any throwing call into a value with `attempt`, which gives the result or the `Error`:
 
 ```ts
-class ParseError extends Error {}
-
-function parsePort(s: string): i64 throws ParseError {
+function parsePort(s: string): i64 {
   const n = Number(s);
-  if (n != n || n < 1.0 || n > 65535.0) throw new ParseError(`bad port: ${s}`);
+  if (n != n || n < 1.0 || n > 65535.0) throw new RangeError(`bad port: ${s}`);
   return n as i64;
 }
 
-const port = attempt(() => parsePort("80x"));   // i64 | ParseError
-console.log(port instanceof ParseError ? port.message : `port ${port}`);   // bad port: 80x
+const port = attempt(() => parsePort("80x"));   // i64 | Error
+console.log(port instanceof Error ? port.message : `port ${port}`); // bad port: 80x
 ```
 
 ## Errors in async code
 
-A promise's type carries what it can reject with (`Promise<T, E>`), and `await` rethrows it, so
-`try`/`catch` around `await` is typed the same way. An async function may have a `throws`
-clause: `async function load(): Promise<User> throws NotFound`. A spawned task whose result
-nobody awaits reports its error as uncaught. See [Async and concurrency](/docs/book/async/#errors-in-concurrent-work).
+`await` throws what the promise was rejected with, so `try`/`catch` around it works the same way.
+In `.catch((e) => …)`, `e` is an `Error` too. A spawned task whose result nobody awaits reports
+its error as uncaught. See [Async and concurrency](/docs/book/async/#errors-in-concurrent-work).
 
 ## Panics are bugs
 
-Some failures are programming errors, not conditions to handle: an index out of bounds,
+Some failures are mistakes in the program, not conditions to handle: an index out of bounds,
 integer division by zero, `unwrap()` on `null`, an explicit `panic(msg)`. These **panic**: the
-program prints `panic: <message> at file:line:col` and exits with code 101. Panics can't be
-caught. A failed `assert` is not a panic: it throws an `AssertionError`, as in Node, so a test
-runner reports it and goes on ([Testing](/docs/book/testing/)).
+program prints `panic: <message> at file:line:col` and exits with code 101. A `catch` doesn't
+take a panic. A failed `assert` is no panic: it throws an `AssertionError`, as in Node
+([Testing](/docs/book/testing/)).
 
-An error that escapes the program prints `Uncaught …` with the message and the line it was
-thrown on, and exits with code 1. It names the error's actual class, even when the function
-declared a base class such as `throws Error`; an error from the standard library (a missing
-file, say) points at the line of your code that made the call:
+## Uncaught errors
 
-```
+An error that nothing catches ends the program with exit code 1. The report names its class, its
+message and the line that threw it; for an error from the standard library, that is the line of
+your code that made the call:
+
+```text
 Uncaught NotFound [Error]: no user 7 at main.velt:3:3
 Uncaught IoError: ENOENT: no such file or directory, open 'config.json' at main.velt:2:14
 ```
@@ -153,15 +191,9 @@ Uncaught IoError: ENOENT: no such file or directory, open 'config.json' at main.
 ## Designing errors for an application
 
 - One base class per area (`ApiError`, `ConfigError`) with the data callers need (`status`,
-  `code`), and subclasses for specific cases. A `catch` that only needs the base fields can read
-  them without narrowing when everything thrown extends the base.
-- Convert errors at boundaries: wrap an `IoError` or a `JsonError` into your own type where you
-  know what it means (see the [CLI guide](/docs/book/cli-app/) and the [HTTP guide](/docs/book/http-server/)).
+  `code`), and subclasses for specific cases.
+- Convert errors at boundaries: wrap an `IoError` into your own type where you know what it
+  means, and keep it as the `cause` (see the [CLI guide](/docs/book/cli-app/) and the
+  [HTTP guide](/docs/book/http-server/)).
 - Use unions for expected outcomes (`User | NotFound`) and exceptions for failures that should
   travel up the stack.
-
-## How it compiles
-
-Each throwing function returns a tagged result; each call checks the tag and branches. There
-are no exception tables and no stack unwinding, so `try` costs nothing when nothing is thrown,
-and a throw costs one return per frame.

@@ -142,37 +142,37 @@ console.[[f:log]]([[s:"hi"]].[[f:shout]]()); [[c:// HI!]]`,
         title: 'Errors',
         tone: 'orange',
         icon: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
-        pitch: "Errors are part of the type, and JavaScript's traps are compile errors.",
+        pitch: "A function keeps its word about what it throws, and JavaScript's traps are compile errors.",
         features: [
             {
-                name: 'Typed errors',
+                name: 'Checked throws',
                 file: 'users.velt',
                 link: 'Errors',
                 href: '/docs/reference/errors/',
-                what: 'A function says what it throws, and `catch (e)` knows the type. Errors are plain return values: no unwinding, and no cost when nothing is thrown.',
+                what: 'A function says what it may throw, and the compiler checks its body. Every error is an `Error`, so `e.message` is always there.',
                 ts: '`catch (e)` is `unknown`, and nothing says what a function can throw.',
                 code: `[[k:class]] [[t:NotFound]] [[k:extends]] [[t:Error]] {}
 
-[[c:// Errors are part of the type.]]
+[[c:// Throwing anything else here is a compile error.]]
 [[k:function]] [[f:findUser]](id: [[t:string]]): [[t:string]] [[k:throws]] [[t:NotFound]] {
   [[k:if]] (id !== [[s:"42"]]) [[k:throw new]] [[t:NotFound]]([[s:"no user"]]);
   [[k:return]] [[s:"Ada"]];
 }`,
             },
             {
-                name: 'Typed promises',
+                name: 'No lost promises',
                 file: 'async.velt',
                 link: 'Errors in async code',
                 href: '/docs/reference/async/#errors',
-                what: 'A promise carries its error type too: `Promise<T, E>`. Forget an `await` and the compiler tells you, before the error is dropped.',
-                ts: '`Promise<T>` only; rejections are `any`.',
-                code: `[[k:async function]] [[f:load]](id: [[t:string]]): [[t:Promise]]<[[t:string]], [[t:NotFound]]> {
+                what: 'Forget an `await` in a function and the compiler tells you, before the error is dropped.',
+                ts: 'A forgotten `await` compiles, and its error is lost.',
+                code: `[[k:async function]] [[f:load]](id: [[t:string]]): [[t:Promise]]<[[t:string]]> {
   [[k:return]] [[f:findUser]](id);
 }
 
 [[k:try]] {
   [[k:await]] [[f:load]]([[s:"7"]]);
-} [[k:catch]] (e) {   [[c:// e: NotFound]]
+} [[k:catch]] (e) {   [[c:// e: Error]]
   console.[[f:log]](e.message);
 }`,
             },
@@ -223,7 +223,7 @@ jobs.[[f:close]]();
                 href: '/docs/std/task/#task-scopes',
                 what: 'Tasks started in a scope finish with it, and cancelling the scope cancels them all.',
                 ts: '`Promise.all`, and `AbortController` wired by hand.',
-                code: `[[k:const]] total = [[k:await]] [[f:taskScope]]([[k:async]] (scope: [[t:TaskScope]]<[[t:AbortError]]>): [[t:Promise]]<[[t:i64]]> [[k:throws]] [[t:AbortError]] => {
+                code: `[[k:const]] total = [[k:await]] [[f:taskScope]]([[k:async]] (scope: [[t:TaskScope]]): [[t:Promise]]<[[t:i64]]> => {
   [[k:const]] a = scope.[[f:spawn]]([[f:fetchPart]]([[n:3]], scope.signal));
   [[k:const]] b = scope.[[f:spawn]]([[f:fetchPart]]([[n:5]], scope.signal));
   [[k:return]] ([[k:await]] a) + ([[k:await]] b);

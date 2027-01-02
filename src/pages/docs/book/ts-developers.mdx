@@ -26,7 +26,7 @@ The differences come from three rules:
    forgetting an `await` is a compile error, not a silent bug. The message says exactly what to
    write instead, and editors offer it as a quick fix.
 3. **Add what makes native code faster.** Velt compiles to machine code, not to JavaScript, so
-   it isn't limited to what TypeScript can express. Integer types, typed errors, `shared` state
+   it isn't limited to what TypeScript can express. Integer types, structs, `shared` state
    across threads, `extend`, operator methods and compile-time decorators are there when you
    want them. Code without them still runs as TypeScript would.
 
@@ -276,17 +276,19 @@ contents.
 
 ## Errors
 
-`throw`, `try`, `catch` and `finally` look the same, but errors are typed and checked:
+`throw`, `try`, `catch` and `finally` work as in TypeScript, with these differences in `.velt`
+files:
 
-- `catch (e)` gives `e` the exact union of what the `try` block can throw, never `unknown`.
-- Functions may declare `throws A | B`; the compiler infers it otherwise, and checks it when
-  written. Callbacks propagate errors: `xs.map((x) => parse(x))` throws what `parse` throws.
-- `attempt(() => f())` turns a throwing call into a value: `T | E`.
+- Only an `Error` can be thrown: `throw "text"` is a compile error.
+- `catch (e)` gives an `Error`, so `e.message` needs no test. Tell classes apart with
+  `instanceof`. `catch (e: unknown)` gives the thrown value as it is.
+- A function may declare `throws A | B`, which the compiler checks its body against.
+- `attempt(() => f())` turns a throwing call into a value: `T | Error`.
 - Index out of bounds and integer division by zero are **panics**: bugs that stop the program
   (exit code 101) and can't be caught. A failed `assert` throws an `AssertionError`, as in Node.
 
-*Why*: no unwinding (each throwing call is a cheap check), and no error type is ever a
-surprise ([Error handling](/docs/book/errors/)).
+A `.ts` file keeps TypeScript's rules: it may throw any value, and `catch (e)` gives that value
+([Error handling](/docs/book/errors/)).
 
 ## Async
 
@@ -297,7 +299,6 @@ surprise ([Error handling](/docs/book/errors/)).
   for it before exiting.
 - `spawn(f())` runs a task on another core; the runtime is multi-threaded. Data shared between
   tasks must be `shared(...)` or a `Mutex`, and data races are compile errors.
-- A promise's type carries its error type: `Promise<T, E>`.
 - `then`, `catch` and `finally` work as in Node, callbacks in Node's order
   ([Async](/docs/reference/async/#then-catch-and-finally)); `await` is the cheaper way to
   sequence async code.
@@ -377,8 +378,8 @@ answers).
 | garbage collector | deterministic freeing, no pauses; `[Symbol.dispose]()`, `using`, `await using`; `WeakRef`, `WeakMap`, `WeakSet`; cycles are not freed | `weak` fields |
 | structural typing everywhere | object types and interfaces with only fields structural but exact; a class implements an interface with methods by declaring `implements`, an object literal by fitting it | — |
 | `any`, `unknown`, type assertions | `any` and `unknown` hold a value with its type, checked when converted back (a `TypeError` instead of a wrong value); `as` converts numbers and dynamic values, no unchecked assertions; `JsonValue` for dynamic JSON | — |
-| `catch (e: unknown)` | `e` is the exact union of what the `try` can throw | — |
-| `Promise<T>` rejects with anything | `Promise<T, E>` carries its rejection type | — |
+| `catch (e)` gives an `unknown` | an `Error` in a `.velt` file; `catch (e: unknown)` gives the thrown value | — |
+| `throw` takes any value | an `Error` in a `.velt` file, any value in a `.ts` file | — |
 | floating promises lose errors | a floating promise in a function is a compile error; among the root file's top-level statements, `f();` starts it as in Node and the program waits for it | — |
 | an unhandled rejection prints the source line and a stack, and is reported when no handler is attached by the end of the turn | prints `Uncaught <Type>: <message> at file:line:col` and exits with code 1, reported only once nothing can await the promise any more: `const h = spawn(f()); await sleep(100); await h;` handles `h`'s rejection | — |
 | `new Promise(...)` | the same; `await` of one abandoned unsettled is reported | — |

@@ -1923,6 +1923,7 @@ type B = { b: number };
 const ab: A & B = { a: 1, b: 2 };
 const a: A = ab; // error: this conversion copies, and the copy's field `a` is assigned below
 a.a += 1;
+console.log(ab.a);
 ```
 
 An array converts element by element only when fresh, like [wider element
@@ -3930,7 +3931,7 @@ except a standard-library class's, which implement it and which Node's built-ins
 conversion's `TypeError`. Calling something that is not a function throws Node's
 `TypeError: x.f is not a function`, which a `catch` of the same function that takes a
 `TypeError` catches; elsewhere it stops the program
-([Errors](/docs/reference/errors/#calling-an-any-that-holds-no-function)). Optional chaining short-circuits as in Node: `x?.f`, `x?.m()`, `x?.[0]` and
+([Errors](/docs/reference/errors/#checks-that-throw-a-typeerror)). Optional chaining short-circuits as in Node: `x?.f`, `x?.m()`, `x?.[0]` and
 `x.f?.()` are `undefined` when the link is `null` or `undefined`, and the rest of the chain
 (`x?.a.b`) is not evaluated. What Velt cannot do through `any` yet
 stops with a `TypeError` saying it is not supported yet, rather than giving a wrong value: a method read without a

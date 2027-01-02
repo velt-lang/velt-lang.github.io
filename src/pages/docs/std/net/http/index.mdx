@@ -387,8 +387,9 @@ let head = `HTTP/1.1 ${parts.status} ${statusText(res.status)}\r\n`;
 if (parts.type != null) {
   head += `content-type: ${parts.type}\r\n`;
 }
-for (let i = 0; i < parts.headers.length; i += 2) {
-  head += `${parts.headers[i]}: ${parts.headers[i + 1]}\r\n`;
+const headers = parts.headers ?? [];
+for (let i = 0; i < headers.length; i += 2) {
+  head += `${headers[i]}: ${headers[i + 1]}\r\n`;
 }
 console.log(head);
 console.log(parts.kind == BodyKind.Text ? parts.text : "(not text)"); // {"ok":true}

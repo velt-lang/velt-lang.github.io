@@ -19,8 +19,8 @@ identity, as in JavaScript, structs (Velt value types) by content, and tuples pa
 const seen = new Set(["a", "b", "a", "c"]);
 seen.add("d");
 const other = Set.from(["c", "d", "e"]);
-console.log(seen.size, seen.has("b"), seen.values()); // 4 true [ 'a', 'b', 'c', 'd' ]
-console.log(seen.intersection(other).values(), seen.difference(other).values()); // [ 'c', 'd' ] [ 'a', 'b' ]
+console.log(seen.size, seen.has("b"), [...seen.values()]); // 4 true [ 'a', 'b', 'c', 'd' ]
+console.log([...seen.intersection(other)], [...seen.difference(other)]); // [ 'c', 'd' ] [ 'a', 'b' ]
 console.log(seen.union(other).size, other.isSubsetOf(seen), seen.delete("a")); // 5 false true
 console.log(seen); // Set(3) { 'b', 'c', 'd' }
 ```
@@ -28,12 +28,11 @@ console.log(seen); // Set(3) { 'b', 'c', 'd' }
 - `new Set<T>()`, `new Set(values)` (leaves `values` as it is and shares the elements, like
   JavaScript; `values` may be any iterable, `new Set(gen())`), `Set.from(xs)` (the same as
   `new Set(xs)`), `size`, `isEmpty()`.
-- `add(v)` takes ownership of `v`. `has(v)`, `delete(v): bool`, `clear()`.
-- `values(): T[]` returns the elements in insertion order (objects are shared, not copied).
-  `forEach(f)` borrows them.
+- `add(v)` returns the set, so calls chain. `has(v)`, `delete(v): bool`, `clear()`,
+  `forEach(f)`.
+- `values()`, `keys()` and `entries()` return iterators in insertion order, which see elements
+  added while they run, as in JavaScript. For an array, write `[...s]`.
 - A set is an `Iterable<T>`: `for (const x of s)` visits its elements in insertion order.
-  `s[Symbol.iterator]()` iterates the elements as of the call (JavaScript's set iterator is a
-  live view).
 - Set algebra, each returning a new set that holds the elements themselves (objects are shared,
   as in JavaScript): `union`, `intersection`, `difference`, `symmetricDifference`.
 - Tests: `isSubsetOf`, `isSupersetOf`, `isDisjointFrom`.

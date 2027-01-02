@@ -27,6 +27,7 @@ to print, so tests can call it without starting a process.
 
 ```ts title="src/count.velt"
 import { ArgParser, CliError } from "velt/cli";
+import { IoError } from "velt/io";
 import { readFileSync } from "velt/fs";
 
 export class InputError extends Error {}
@@ -41,8 +42,9 @@ function parser(): ArgParser {
 function read(file: string): string {
   try {
     return readFileSync(file);
-  } catch (e) {                                   // e: IoError
-    throw new InputError(`cannot read ${file} (${e.code})`);
+  } catch (e) {
+    const why = e instanceof IoError ? e.code : e.message;
+    throw new InputError(`cannot read ${file} (${why})`);
   }
 }
 
@@ -55,7 +57,7 @@ function topWords(text: string, n: i64): string[] {
   for (const w of words(text)) {
     freq.upsert(w.toLowerCase(), 1, (c) => c + 1);
   }
-  const entries = freq.entries();
+  const entries = [...freq.entries()];
   entries.sort((a, b) => b[1] - a[1]);
   return entries.slice(0, n).map((e) => `${e[1]} ${e[0]}`);
 }
@@ -93,7 +95,7 @@ try {
   for (const line of run(args())) {
     console.log(line);
   }
-} catch (e) {                                     // e: CliError | InputError
+} catch (e) {
   console.error(`count: ${e.message}`);
   process.exit(e instanceof CliError ? 2 : 1);
 }
@@ -143,9 +145,9 @@ Options:
 - **Exit codes**: `process.exit(code)` ends the program at once with that code. Here usage
   errors exit with 2 and input errors with 1; a program that finishes normally exits with 0,
   and an uncaught error prints `Uncaught …` and exits with 1.
-- **Typed errors**: `read` converts the `IoError` from `readFileSync` (whose `code` is a
-  Node-style name such as `ENOENT`) into an `InputError`, so the `catch` sees exactly
-  `CliError | InputError` and can choose the exit code with `instanceof`.
+- **Errors**: `read` turns the `IoError` from `readFileSync` (whose `code` is a Node-style name
+  such as `ENOENT`) into an `InputError`, and the `catch` in `main.velt` chooses the exit code
+  with `instanceof`.
 - **Output**: `console.log` goes to stdout, `console.error` to stderr, and
   `process.stdout.write(s)` writes without a newline. For large outputs, build the text first
   and print it once, or write in chunks with [`velt/fs`](/docs/std/fs/stream/)'s streams.

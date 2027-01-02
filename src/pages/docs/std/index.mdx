@@ -55,8 +55,7 @@ the sources; the [API pages](/docs/api/) here are generated the same way.
 ## Conventions
 
 - **Errors** are thrown classes extending the prelude `Error { message }`. Catch them with
-  `try { … } catch (e) { e.message }`; `e` is the union of the error classes the calls can
-  throw, narrowed with `instanceof`. Each module has its own error class (`UrlError`,
+  `try { … } catch (e) { e.message }`, and tell them apart with `instanceof`. Each module has its own error class (`UrlError`,
   `CsvError`, …). Messages start with a capital letter (`Invalid URL: …`); `IoError` messages
   are lowercase, as in Node (`ENOENT: no such file or directory, open 'x'`, `handle is
   closed`). An error that escapes the program prints `Uncaught <Class>: <message> at

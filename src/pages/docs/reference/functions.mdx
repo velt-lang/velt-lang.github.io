@@ -1022,7 +1022,7 @@ console.log(id, twice(1), await later(1)); // aa-ba [ 1, 1 ] 2
 - [Methods as values](#methods-as-values): `obj.method` read without calling it is a function
   value bound to `obj`.
 - **Function types** `(x: T) => U` accept closures and named functions alike. One that may
-  throw says so: `(x: T) => U throws E` ([Errors](/docs/reference/errors/#dynamic-calls)). Calling a named
+  throw says so: `(x: T) => U throws E` ([Errors](/docs/reference/errors/#checks-that-throw-a-typeerror)). Calling a named
   function through a value behaves like calling it directly: an object it keeps or modifies is
   the caller's object. A promise passed through a function value is shared with the function,
   as any object is.
@@ -1410,7 +1410,7 @@ Velt compiles the value's code once per list of type arguments the program calls
 with, and a call picks its entry from a table, so nothing is boxed (no `any`). Without a
 `throws` clause the type throws what the values stored into it throw (a generic arrow throwing
 `NotFound` makes calls through the type throw it), found as for
-[dynamic calls](/docs/reference/errors/#dynamic-calls). Generic function values, like other
+[dynamic calls](/docs/reference/errors/#checks-that-throw-a-typeerror). Generic function values, like other
 function values, can't be printed.
 
 <Callout kind="warn" title="Not supported yet">

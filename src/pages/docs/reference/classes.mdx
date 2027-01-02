@@ -438,7 +438,7 @@ function fetchItem(id: string): string throws AppError {
 function describe(id: string): string {
   try {
     return fetchItem(id);
-  } catch (e) {                   // e: AppError
+  } catch (e) {
     if (e instanceof NotFound) {
       return `missing ${e.id}`;
     } else if (e instanceof Timeout) {
@@ -705,17 +705,11 @@ JS), so override the getter too.
 ## Structs
 
 `struct` declares an object type with the same members as a class (methods, getters,
-`private`, `static`). It is built with a struct literal `Point { x: 1, y: 2 }` or an object
-literal where a `Point` is expected. A struct has no constructor and no inheritance
-(`implements` is allowed). Like every object it is a reference
-([Memory model](/docs/reference/memory/#values-and-references)): assigning or passing it shares it. The
-compiler stores it inline (no heap allocation, no count) as long as the program never shares a
-value of the type, or never changes one in place. `==` compares structs by identity, as for
-every object, but `Map` and `Set` keys of a struct type compare and hash by content, field by
-field ([Map](/docs/std/prelude/#map)).
-
-**Planned**: Velt is to have no `struct` keyword: plain data will be `type Name = { … }` with
-`extend Name { … }`, and everything else a `class`.
+`private`, `static`). An object literal builds one where a `Point` is expected
+(`const p: Point = { x: 1, y: 2 }`, or `{ x: 1, y: 2 } as Point`). A struct has no constructor
+and no inheritance (`implements` is allowed). It is a value that doesn't change: writing a field
+is an error, and `p = { ...p, x: 5 }` makes a new one. The compiler stores it inline, without a
+heap allocation. Two structs with the same content are `===`, and the same key of a `Map` or `Set`.
 
 ```ts
 struct Vec2 {
@@ -727,10 +721,10 @@ struct Vec2 {
   }
 }
 
-let p = Vec2 { x: 3.0, y: 4.0 };
-const q = p;                    // the same object
-p.x = 0.0;
-console.log(p.len(), q.len());  // 4 4
+let p: Vec2 = { x: 3.0, y: 4.0 };
+const q = p;
+p = { ...p, x: 0.0 };           // a new value: q keeps the old one
+console.log(p.len(), q.len());  // 4 5
 ```
 
 ## Interfaces

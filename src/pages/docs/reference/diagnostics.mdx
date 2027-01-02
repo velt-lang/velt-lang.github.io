@@ -10,8 +10,10 @@ order: 130
 
 The compiler reports errors as `path:line:col: error: message`, followed by notes
 (`= note: …`) and related locations (`--> path:line:col`). Compilation stops with exit code 1;
-nothing is run. An internal compiler error exits with code 101 and starts with
-`internal compiler error`; please [report it](https://github.com/velt-lang/velt/blob/main/CONTRIBUTING.md#reporting-bugs).
+nothing is run. An internal compiler error exits with code 101. Please
+[report it](https://github.com/velt-lang/velt/blob/main/CONTRIBUTING.md#reporting-bugs) with its
+text: a note says which function was being compiled (``while lowering `Counter.text`, at main.velt:10:7``),
+and the text holds none of your program's strings.
 
 The wording below is stable: tests, editors and tools rely on it.
 
@@ -32,7 +34,7 @@ The wording below is stable: tests, editors and tools rely on it.
 | overloads | ``no overload of `f` matches this call`` + a note per signature (TS2769), "this overload signature is not compatible with its implementation signature" (TS2394), ``function implementation is missing or not immediately following the declaration of `f` `` (TS2391), ``function implementation name must be `f` `` (TS2389), the TS2383, TS2387, TS2388 and TS2371 rules of signature declarations; at run time ``panic: overload `f` returned a `…` where its signature promises a `…` `` |
 | interfaces | ``the type `C` does not implement `I` ``, ``` `P` already implements `I` ```, ``conflicting implementations of `I`: neither block is more specific than the other (both fit `X`)``, ``` `extend X` is missing method `m` required by `I` ```, ``` `extend X` cannot implement `I`: … ``` (fields, `any`, a union), ``an `extend` block that lists `implements` cannot bound `T` by `unknown` `` |
 | async | ``` `await` is only allowed inside async functions ```, `floating promise: this promise is neither awaited nor spawned` (+ the `await` / `spawn` fixes) |
-| errors | ``` `f` throws `E`, which its `throws` clause does not allow ```, ``` `C.m` throws `E`, but `I.m` does not allow it ```, "this function throws `E`, but the function type it is used as does not allow throwing", "the error type of this function is not known yet" |
+| errors | ``only an `Error` can be thrown, not a `string` ``, ``no field `status` on type `Error` `` (+ the class to test for), ``` `f` throws `E`, which its `throws` clause does not allow ```, ``` `C.m` throws `E`, but `I.m` does not allow it ```, ``` `f` is written `throws never`, but what this calls may throw ``` |
 | operators | ``cannot apply binary operator `*` to type `V` `` (+ the operator method to define, such as `[Symbol.mul]`) |
 | syntax Velt doesn't have | ``` `mut` is not needed: mutation is inferred ```, ``` `match` is not supported ```, "enum members cannot have payloads"; a postfix `?` and a `Result` type are errors too (a call that throws propagates its error by itself; for errors as values, return a union such as `User \| NotFound`) |
 

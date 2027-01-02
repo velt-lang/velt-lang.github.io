@@ -31,11 +31,11 @@ const NONE: u32 = 4294967295;
 
 function build(pool: Arena<Node>, depth: i64): u32 {
   if (depth == 0) {
-    return pool.alloc(Node { left: NONE, right: NONE });
+    return pool.alloc({ left: NONE, right: NONE });
   }
   const l = build(pool, depth - 1);
   const r = build(pool, depth - 1);
-  return pool.alloc(Node { left: l, right: r });
+  return pool.alloc({ left: l, right: r });
 }
 
 function count(pool: Arena<Node>, i: u32): i64 {
