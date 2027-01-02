@@ -273,6 +273,7 @@ These build as before and behave differently. Unless it says otherwise, 0.7 does
 | `deepEqual(0, -0)` | `true` | `false` |
 | `(o as unknown as { tag?: string }).tag = "a"` | lost | stays on the object |
 | `(o as unknown as Record<string, number>)["b"] = 2` | goes to a copy | goes to the object |
+| a base class's constructor calls a method that the subclass overrides, and that reads an array field of the subclass | the field is an empty array | the field is `undefined`, so `this.items.length` throws a `TypeError` |
 | a class that inherits `hi()`, and an interface with a default `hi()` | the interface's runs | the inherited one runs |
 | `{ b: 2, a: 1 }` given to a `{ a: number; b: number }`, or read by `JSON.parse<T>`, then printed or written as JSON | `a` first, as the type writes them | `b` first, as the literal or the text writes them |
 | `const it = map.entries(); map.set(…)` | the loop over `it` misses the new entry | the loop sees it |
