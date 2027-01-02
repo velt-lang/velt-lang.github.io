@@ -54,8 +54,8 @@ A change that the task makes only under a condition (`const r = rows.find(…); 
 warning, as it may never happen.
 
 The other way round too: a change the program makes between the `spawn` and the `await`, to something
-the task reads, is an error, and for a `Map` or a `Set` a warning. The task goes on with the value as it
-was. Make the change before the `spawn`, or share the value.
+the task reads, is an error. It is a warning for a `Map` or a `Set`, and where the task reads the value through a function it
+was given (`o.get()`, `spawn(run(() => b.id))`). The task goes on with the value as it was. Make the change before the `spawn`, or share the value.
 
 Where the compiler can't see it, as when the function comes in as a parameter, the program stops at the
 `spawn` with a message that names the variable:

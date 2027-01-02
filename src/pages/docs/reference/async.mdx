@@ -1025,7 +1025,14 @@ error, "`item` is still used after `with` stored it in the locked value": store 
 to keep using `item`). What the callback itself changes in the object after it stored it
 (`v.items.push(item); item.n = 9`) is in the locked value too. If something outside the lock holds
 `item` as well, the value has got an object of its own, and such a change reaches only one of the two:
-the compiler warns, and the change belongs before the store. Both hold also when a function or method the callback calls does the
+the compiler warns, and the change belongs before the store.
+
+An object that the callback makes and stores stays that object, also when one of the caller's goes into it
+afterwards: in `v.users.set(1, u); u.tags = tags; u.name = "x"`, `tags` is copied, and the value has the
+later changes of `u`. Where the callback uses `tags` a second time, `u` is copied as it is stored, and a
+change of `u` after that gets a warning. Finish `u` before you store it.
+
+The copies in both directions are made also when a function or method the callback calls does the
 storing (`v.giveTo(out)` gives the method a copy of the value).
 
 A struct whose fields are plain values, strings and `shared` values and are never assigned, such
@@ -1052,6 +1059,9 @@ A function value the callback calls with the value (`step(v)`, a helper's parame
 value itself, so its changes land in it: the closures it may be are checked like the callback.
 One whose body cannot be found (a field, an array element) may not be given both the value and
 something outside the lock.
+
+A function may also go by its name to a list's method in the callback: `fresh.forEach(put)`,
+`fresh.sort(down)`.
 
 The callback itself is a closure written where it is passed, a named function
 (`m.with(update)`), or a variable or helper parameter bound to those, and is checked as above.
