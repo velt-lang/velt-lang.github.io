@@ -20,6 +20,7 @@ exported from `velt/collections` itself; the files behind it are internal, and i
 | [`SortedMap<K, V>`](/docs/std/collections/sorted_map/) | a map ordered by key, on sorted arrays | small maps that are read far more than written |
 | [`BTreeMap<K, V>`](/docs/std/collections/btree_map/) | a map ordered by key, as a B+ tree | large ordered maps, range queries |
 | [`ConcurrentMap<K, V>`](/docs/std/collections/concurrent_map/) | a map many threads read and write at once | shared caches, counters and indexes across tasks |
+| `TopK<K>` | the `k` keys with the highest scores of all that were pushed: `new TopK<string>(10)`, `push(key, score)`, `toSortedArray()` | search results, rankings, nearest neighbours |
 | [`Set<T>`](/docs/std/collections/set/) | an insertion-ordered set of unique values, also a global as in JavaScript | membership, deduplication, set algebra |
 
 ```ts

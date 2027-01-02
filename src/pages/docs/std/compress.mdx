@@ -81,7 +81,8 @@ A coding of your own (zstd in a package, say) implements `Encoding` and `Encoder
 
 `gunzip(bytes)`, `inflate(bytes)` (zlib), `inflateRaw(bytes)`, `inflateHttp(bytes)` and
 `brotliDecompress(bytes)` take the whole compressed stream as a `u8[]` and return the bytes it
-decodes to.
+decodes to. A small input can decode to a thousand times its size. For one that somebody else sends, set a
+limit: `gunzip(body, { maxOutputLength: 10_000_000 })` throws past it.
 
 ```ts
 import { gunzip } from "velt/compress";

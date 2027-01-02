@@ -22,12 +22,14 @@ order: 246
   client's `Sec-WebSocket-Key` (RFC 6455 §4.2.2).
 - `connectWebSocket(url, opts: WsConnectOptions { ca? } = {}): Promise<WebSocket>`.
 - `WebSocket` (a handle): `send(text)`, `sendBytes(data: u8[])`, `receive(): Promise<WsMessage
-  | null>` (null once the peer closed), `close(code = 1000, reason = "")` (sends a close frame
+  | null>` (null once the connection is over, whether the peer closed it or it broke), `closeCode`
+  and `closeReason` (why it is over, as in JavaScript's `CloseEvent`: 1006 when it broke, 1005 when the
+  peer gave no code; 0 while it is open), `close(code = 1000, reason = "")` (sends a close frame
   and releases the handle; always call it). `code` must be one a peer may receive (RFC 6455 §7.4):
   1000–1003, 1007–1014 or 3000–4999; others throw `IoError` "EINVAL", send nothing and leave the
   connection open. `reason` is cut to 123 bytes at a character boundary. A `WebSocket` is an
-  `AsyncIterable<WsMessage>`: `for await (const m of ws)` receives messages until the peer
-  closes; leaving the loop early leaves the connection open.
+  `AsyncIterable<WsMessage>`: `for await (const m of ws)` receives messages until the connection
+  is over; leaving the loop early leaves the connection open.
 - `WsMessage { isBinary; text; data: u8[] }`.
 - Topics: `await ws.subscribe(topic)`, `ws.unsubscribe(topic)`; `publish(topic, text)` and
   `publishBytes(topic, data)` send to every subscriber, `ws.publish(topic, text)` /
@@ -88,8 +90,8 @@ runs, while `const p = ws.send(x)` queues at the call), and return once it is qu
 does in browsers, Node and Bun: everything queued on a connection goes out in one write, so replies
 to messages that arrived together, or a message sent to many sockets, cost one system call per
 socket. A send that leaves more than 1 MiB queued for the connection completes only once the writer
-has caught up, so a slow peer slows its sender down instead of filling memory. A connection that
-broke is reported by the next `send` or `receive` (`IoError`). `close` returns once everything sent
+has caught up, so a slow peer slows its sender down instead of filling memory. A `send`, `sendBytes` or
+`subscribe` on a connection that is over does nothing, as in JavaScript. `close` returns once everything sent
 before it is written; a peer that stops reading gets 30 seconds to take what is queued after
 `close`, then the connection is shut down. An idle connection keeps no read buffer, no write buffer
 and no task of its own (about 3.3 KB of memory per open connection in total). A reply (a `send` by
@@ -100,8 +102,19 @@ On the server side the socket works once the handler has returned the `101`: a `
 that is queued and goes out right after the response, in order, and a `receive` waits for it.
 A protocol error from the peer (an unmasked frame from a client, invalid UTF-8 in a text
 message, a message over 64 MiB, …) fails the connection: the peer gets a close frame with the
-matching code (1002, 1007, 1009), that `receive` throws `IoError` `EILSEQ`, and later ones
-return null.
+matching code (1002, 1007, 1009), which is `closeCode` then, and `receive` returns null.
+
+A peer that vanished sends no close. `WebSocketKeepAlive` finds it: it pings the sockets added to it while
+they are quiet, and closes one from which nothing arrives any more. The
+[HTTP server](/docs/packages/http-server/) does this for its own.
+
+```ts ignore
+import { connectWebSocket, WebSocketKeepAlive } from "velt/net/websocket";
+
+const alive = new WebSocketKeepAlive({ pingInterval: 30000, idleTimeout: 120000 });
+const ws = await connectWebSocket("wss://feed.example.com/");
+alive.add(ws); // until it is closed, or `alive.stop()`
+```
 
 To send one message to many connections, `publish` to a topic they subscribed to. To send to a
 list you keep yourself, a plain loop is the fastest way
@@ -112,11 +125,7 @@ import { WebSocket } from "velt/net/websocket";
 
 async function broadcast(sockets: WebSocket[], text: string) {
   for (const s of sockets) {
-    try {
-      await s.send(text);
-    } catch (e) {
-      // That peer is gone; its own receive loop cleans it up.
-    }
+    await s.send(text); // nothing happens if that peer is gone
   }
 }
 ```

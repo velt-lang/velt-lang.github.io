@@ -2222,7 +2222,9 @@ TypeScript-style enums only:
 - string `enum Dir { Up = "UP", Down = "DOWN" }`: every member needs a string; printed and
   serialized as its string; converts to `string`; no `as` cast.
 
-Enums are not generic and have no payloads; use a discriminated union for tagged data.
+An enum is a value too, as in TypeScript: `Color[5]` is `"Green"`, and `Object.keys(Color)`,
+`Object.values(Color)` and `for...in` list it. `const enum` works. Enums are not generic and have no
+payloads; use a discriminated union for tagged data.
 
 ## Objects, arrays, tuples and maps
 

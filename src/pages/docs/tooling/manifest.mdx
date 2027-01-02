@@ -342,6 +342,8 @@ allow it in package.velt, if you trust it: allowNative: ["velt/db/sqlite"]
   are an error.
 - A refusal says when a package's C library is `unchecked`:
   ``its C library `sdk` is not checked against headers (`unchecked: true`)``.
+- `nativeThreads: { llama: 2 }` sets how many threads a library's async calls run on, over what its package
+  says.
 - `velt add` and `velt remove` keep `allowNative` and `native` when they rewrite the file.
   `velt add` of a package with native code fails until the list names it, printing the line to
   add. `velt install` and `velt update` print a note when a package's native code changes.

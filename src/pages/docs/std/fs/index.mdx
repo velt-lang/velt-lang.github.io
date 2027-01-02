@@ -176,6 +176,14 @@ unlinkSync(path);
   `F_FULLFSYNC`, falling back as Node does). `ftruncateSync(fd, len = 0)`. `closeSync(fd)`.
 - `fstatSync(fd): Stats`. `unlinkSync(path)` removes a file.
 
+Beyond Node's:
+
+- `readAt(fd, length, position): Promise<u8[]>` reads without holding the thread, so reads started
+  together wait for the disk together. `readAt<f32>(…)` gives an array of that number type.
+- `lockSync(fd, options?): bool`, `lock(fd, options?): Promise<void>` and `unlockSync(fd, options?)`
+  lock a file, or the bytes `{ offset, length }` of it, between programs. `mode` is `"exclusive"` or
+  `"shared"`, and a `signal` ends a wait. The lock goes when the descriptor or the program does.
+
 Arguments are coerced as Node coerces them. They are positional: Node's `(fd, buffer, options)`
 form is not supported, so `readSync(fd, buf, 4)` reads from offset 4 to the end where Node throws
 a `TypeError`. Errors are Node's, message for message: an `IoError` with the errno's name as
@@ -184,3 +192,27 @@ descriptor out of range, and a `TypeError` for unknown flags. `EINTR` is retried
 
 A call costs the system call plus Node's argument checks: a `pread` declared directly costs the
 same instructions as Rust's `FileExt::read_at`, and `readSync`'s checks add about 22 per call.
+
+## Mapped files
+
+`MappedFile` gives a file's contents as memory. The system reads a page when it is first touched, so a
+program works on files larger than memory, and hands them to every task without a copy:
+
+```ts
+import { MappedFile, writeFileSync, rmSync } from "velt/fs";
+import { tmpdir } from "velt/os";
+
+const path = `${tmpdir()}/velt-doc-map.bin`;
+writeFileSync(path, "abcabc");
+{
+  using file = MappedFile.open(path);
+  const bytes = file.bytes; // a shared<u8[]>
+  const count = await spawn(async () => bytes.filter((b) => b === 97).length);
+  console.log(bytes.length, count); // 6 2
+}
+rmSync(path);
+```
+
+`MappedFile.open(path, { offset, length })` maps a part. `file.f32s(byteOffset, count)`, `u32s`, `i64s` and
+their like give a part as an array of that number type. Don't cut a file short while it is mapped: reading
+a page that is gone ends the program. On WebAssembly `open` reads the whole file.

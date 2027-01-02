@@ -360,7 +360,7 @@ streams in flight finish, then each connection closes.
 
 ## WebSockets
 
-`http-server/websocket` accepts WebSockets (RFC 6455). Each is a
+`velt/net/http/server/websocket` accepts WebSockets (RFC 6455). Each is a
 [velt/net/websocket](/docs/std/net/websocket/) `WebSocket` (sending, receiving, topics) once its
 handshake is answered, over an HTTP/1.1 `Upgrade` or, over HTTP/2, the extended CONNECT of
 RFC 8441 (the socket then runs on that one stream).
@@ -377,6 +377,9 @@ RFC 8441 (the socket then runs on that one stream).
 
 On the server side the socket works once the handler has returned the response: a `send` before
 that is queued and goes out right after it, in order, and a `receive` waits for it.
+
+A handler that throws after it accepted a WebSocket gets its socket closed with the code 1011, after what it
+had queued, and the server goes on. A task it `spawn`ed that throws ends the program, as any uncaught error.
 
 An echo server, and a client from [velt/net/websocket](/docs/std/net/websocket/) talking to it:
 
