@@ -121,10 +121,9 @@ A `serve` that fails (an address in use, a TLS certificate or key that does not 
   invalid header name or value.
 - A handler that panics (an index out of bounds, `panic(msg)`) gets a 500 too, and the server
   keeps serving; the panic's message is printed to stderr. Over HTTP/2 only that request's
-  stream fails. The handler's work is abandoned, not undone, as with
-  [`catchPanic`](/docs/std/task/): what it held is leaked, a `Mutex` it held stays locked, and
-  an object it was changing keeps the change half made. A panic in a task the handler `spawn`s
-  still ends the process.
+  stream fails. What the handler held is cleaned up and its locks are free again, but an object it
+  was changing keeps the change half made, and its `finally` blocks don't run
+  ([caught panics](/docs/std/task/#caught-panics)).
 - A response that is already streaming when its handler panics or throws can't become a 500:
   it is cut off (HTTP/1.1 closes the connection, HTTP/2 resets the stream with
   `INTERNAL_ERROR`), so the client sees a failed body rather than a short complete one.

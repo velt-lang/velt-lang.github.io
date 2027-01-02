@@ -318,10 +318,12 @@ append(xs, xs);                 // error: this call may modify `xs` through anot
 
 A class or struct may define `[Symbol.dispose](): void` (TypeScript's cleanup method name). It
 runs automatically when the last reference to the object goes away (end of scope, overwrite,
-owner dropped), before its fields are dropped, like Rust's `Drop`. Calling it explicitly,
-`x[Symbol.dispose]()`, releases `x` right there (the hook runs once, when no other reference
-remains; using `x` afterwards is ``use of moved value `x` ``). A method merely named `dispose()`
+owner dropped), before its fields are dropped, like Rust's `Drop`. A method merely named `dispose()`
 is an ordinary method. APIs with an explicit `close()` keep it, like Node.
+
+You may call it yourself, as in JavaScript: `x[Symbol.dispose]()` runs the hook right there, and `x`
+stays usable. The hook doesn't run again when the last reference goes. Another call, or the end of a
+`using` declaration's block, does run it again.
 
 ```ts
 class TempFile {
@@ -348,8 +350,7 @@ enclosing block: in reverse declaration order, and also on `return`, `break`, `c
 `throw`. The value's type must have `[Symbol.dispose]()`; a `null` value is skipped. A `using`
 variable stays put until then: passing it to a function that borrows it is fine, and so is
 an async call awaited where it is made (`await x.read()`), but moving it away (returning it,
-storing it, a stored or returned promise of an async call on it, `spawn`, an explicit
-`x[Symbol.dispose]()`) is an error; declare it with `const` for that. `using` is only allowed inside blocks.
+storing it, a stored or returned promise of an async call on it, `spawn`) is an error; declare it with `const` for that. `using` is only allowed inside blocks.
 
 ```ts
 class Lock {
@@ -374,12 +375,39 @@ function transfer(fail: bool): string {
 }
 ```
 
+**When the hook throws.** At the end of a `using` block the error goes to the code around it, as in
+TypeScript, and a `throws` clause has to allow it. When an error was already leaving the block, both
+arrive as one error named `SuppressedError`, with the hook's in `error` and the block's in
+`suppressed`. The other `using` values are still disposed. Write `e: any` to read them:
+
+```ts
+class Res {
+  [Symbol.dispose]() {
+    throw new Error("close failed");
+  }
+}
+
+function work() {
+  using r = new Res();
+  throw new Error("work failed");
+}
+
+try {
+  work();
+} catch (e: any) {
+  console.log(e.name, "-", e.error.message, "-", e.suppressed.message);
+  // SuppressedError - close failed - work failed
+}
+```
+
+Without `using`, a hook that runs because the last reference went away has nobody to throw to: its
+error is uncaught and ends the program.
+
 **`await using x = …;`** (in async functions) awaits `x[Symbol.asyncDispose]()` at the end of
 the block, in the same order as `using` and on the same exits. Without `[Symbol.asyncDispose]`
 it falls back to `[Symbol.dispose]`, like TypeScript. `[Symbol.asyncDispose]` must be `async`,
-take no parameters and return `Promise<void>`. Like every async method it takes `this` by
-value, so it consumes the value (a `[Symbol.dispose]` hook of the same type runs when it
-returns). An error thrown by the cleanup propagates from the block.
+take no parameters and return `Promise<void>`. An error it throws goes the same way as with
+`using`.
 
 ```ts
 class Conn {
@@ -404,6 +432,12 @@ async function ping(addr: string): Promise<string> {
   return conn.request("PING");
 }
 ```
+
+### Cleanup inside a container
+
+When an array, `Map`, `Set`, `Record` or another collection drops an object, its hook finds the
+container without the object, and may read and change it: an entry may take itself out of a registry
+that is being cleared. What a hook adds stays in the container.
 
 ### Order of cleanup in long chains
 
@@ -445,9 +479,6 @@ class Step {
 
 <Callout kind="warn" title="Not supported yet">
 
-The `Disposable` / `AsyncDisposable` interfaces and `DisposableStack` (a `using` value needs a
-class or struct type with the method), `using` in `for (… of …)` heads, and calling
-`[Symbol.dispose]()` through an interface or a type parameter (the value's own drop would run
-the hook again).
+`DisposableStack`, and `using` in the head of a `for (… of …)` loop.
 
 </Callout>

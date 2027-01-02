@@ -133,22 +133,22 @@ thrown away: one request of a server, one job of a queue. The
 [http-server](/docs/packages/http-server/) package answers a handler that panics with a 500 this
 way, and keeps serving.
 
-- `catchPanic<T, E>(body: () => Promise<T, E>): Promise<T> throws E | PanicError` calls `body`
-  and awaits the promise it returns. A panic in the code that promise runs, also in promises it
-  starts and awaits, throws `PanicError` there instead of ending the process. The panic's
-  message is printed to stderr when it happens, as an uncaught one is.
+- `catchPanic<T>(body: () => Promise<T>): Promise<T>` calls `body` and awaits the promise it returns.
+  A panic in the code that promise runs, also in promises it starts and awaits, throws a
+  `PanicError` there instead of ending the process. The panic's message is printed to stderr when it
+  happens, as an uncaught one is.
 - `PanicError extends Error`: its `message` is the panic's message.
-- The guarded promise is the first one started after `body` is called, so `body` should be the
-  async call itself: `() => handle(req)`. A body that returns a promise it didn't make
-  (`() => p`) catches nothing, and a non-async body that starts another promise before the one
-  it returns guards that other one.
-- A promise started inside it that panics and that nobody awaits is printed and dropped with its
-  panic; it doesn't end the process. A panic in a task the body `spawn`s still ends the process.
+- `body` should be the async call itself: `() => handle(req)`, or `() => spawn(handle(req))`. A panic
+  isn't caught when the promise was made before (`() => p`), or when a function that isn't async
+  panics before it has made one.
+- A promise or a task started inside it counts too: its panic is thrown where it is awaited, and only
+  printed when nobody awaits it.
 
-The panicked code's work is abandoned, not undone: its memory is leaked (nothing it held is
-dropped), a `Mutex` it held stays locked, and an object it was changing keeps the change half
-made. `velt test` skips the leak check of a test file in which a panic was caught. On
-WebAssembly a panic always ends the program, and `catchPanic` only awaits the body.
+**What a caught panic leaves behind.** What the interrupted code held is cleaned up: each
+`[Symbol.dispose]()` runs, memory is freed, and a `Mutex` or `RwLock` it had locked is free again. Two
+things are not as after a `throw`: `finally` blocks don't run, and an object it was changing keeps the
+change half made. That is the same on Linux, macOS and Windows on x64. On WebAssembly, on Windows on
+arm64 and under `velt dev` (without `--exe`), a panic always ends the program.
 
 ```ts
 import { catchPanic, PanicError } from "velt/task";
