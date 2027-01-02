@@ -16,7 +16,7 @@ with `console.log` is on the screen while the program waits for the answer.
 
 - `readLine(): Promise<string | null>` / `readLineSync()`: the line without `\n` / `\r\n`, or
   null at end of input.
-- `lines(): AsyncGenerator<string, IoError>`: the remaining lines, as `readLine` reads them, for
+- `lines(): AsyncGenerator<string>`: the remaining lines, as `readLine` reads them, for
   `for await (const line of lines())` (in Node: `for await (const line of
   readline.createInterface({ input: process.stdin }))`).
 - `readAll(): Promise<string>` / `readAllSync()`: everything left on standard input.

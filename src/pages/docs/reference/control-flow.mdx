@@ -68,44 +68,37 @@ for (const k in p) {
 
 ### Iterables
 
-The prelude declares TypeScript's iteration protocol; a finished result has no `value`:
+The prelude declares TypeScript's iteration protocol:
 
 ```ts
-type IteratorResult<T> = { value: T; done: false } | { done: true };
+type IteratorResult<T> = { value: T; done: false } | { value?: undefined; done: true };
 
-interface Iterator<T, E = never> {
-  next(): IteratorResult<T> throws E;
+interface Iterator<T> {
+  next(): IteratorResult<T>;
   return(): IteratorResult<T> {           // early exit; the default does nothing else
     return { done: true };
   }
 }
 
-interface Iterable<T, E = never> {
-  [Symbol.iterator](): Iterator<T, E>;
+interface Iterable<T> {
+  [Symbol.iterator](): Iterator<T>;
 }
 ```
 
 - `for (const x of src)` calls `src[Symbol.iterator]()` once, then `next()` until a result is
   `done`, binding each `value` (owned by the loop variable). `src` may be any type with that
   method, a class declaring `implements Iterable<T>` or not, or an `Iterable<T>` value.
-- A finished result has no `value` (TypeScript's has `value: undefined`); `if (r.done)` narrows `r` like
-  any [discriminated union](/docs/reference/types/#discriminated-unions). Reading `r.value` without narrowing
-  gives `T | null`: `null` when `r` is done (TS: `undefined`), so `g().next().value` works.
-  Destructured into `const { value, done } = r`, a test of `done` (`if (done) break;`,
-  `if (!done)`, `done === false`) narrows `value` to `T` as well, as in TypeScript (when `T`
-  itself cannot be `null`).
-  TypeScript's `{ value: undefined, done: true }` is accepted for a finished result, without
-  the `value`. `console.log` of a finished result prints `{ done: true }` where Node prints
-  `{ value: undefined, done: true }`.
+- `if (r.done)` narrows `r` like any [discriminated union](/docs/reference/types/#discriminated-unions).
+  A finished result's `value` is `undefined`, as in JavaScript, so without the test `r.value` is
+  `T | undefined`. Destructured into `const { value, done } = r`, a test of `done` narrows `value` to
+  `T` as well.
 - `return()` returns an `IteratorResult<T>`, as in TS (`{ done: true }`; the loop ignores it).
   An iterator class that releases something there writes `return(): IteratorResult<T>` and
   returns `{ done: true }`, which also works in Node (where a `return()` returning nothing
   makes `break` throw a `TypeError`). TypeScript's `it.return(undefined)` (its `return(value)`
   takes the generator's return value) calls `return()`; another argument is an error, since a
   finished result carries no value.
-- **Typed errors**: `E` is what `next()` throws (`never`, the default, means nothing). The loop
-  throws it, so a function iterating an `Iterable<T, IoError>` throws `IoError`; a generic
-  `function sum<E>(xs: Iterable<i64, E>): i64 throws E` throws what its argument does.
+- An error `next()` throws leaves the loop, like one from its body.
 - **Early exit**: leaving the loop before `done` (`break`, `return`, a thrown error, or a
   labeled `break` / `continue` of an outer loop) calls the iterator's `return()` exactly once,
   as in JS, so an iterator holding a resource can release it. Running to the end, `continue`,
@@ -116,7 +109,7 @@ interface Iterable<T, E = never> {
   `for (const x of gen(a))` over a direct call needs no iterator object at all, and a class
   whose `[Symbol.iterator]` is a generator method (`*[Symbol.iterator]()`) is iterable without
   an iterator class (so is a type whose `extend` block has one: it becomes an `Iterable<T>`). Leaving the loop early closes the generator (its `finally` blocks run).
-- `AsyncIterator<T, E>` (`next(): Promise<IteratorResult<T>, E>`) and `AsyncIterable<T, E>`
+- `AsyncIterator<T>` (`next(): Promise<IteratorResult<T>>`) and `AsyncIterable<T>`
   (`[Symbol.asyncIterator]()`) are their async counterparts, iterated with
   [`for await`](#for-await).
 - **Builtin iterables**: arrays, strings, `Map`s and `Set`s (`velt/collections`) are
@@ -131,25 +124,24 @@ interface Iterable<T, E = never> {
   the prelude classes `ArrayIterator<T>` and `StringIterator` are its implementations). An
   array's iterator is a live view, as in JS: it reads the length at each step, so it visits
   elements pushed meanwhile, and once it reported `done` it stays done. A string's yields
-  characters (code points). A map's and a set's iterate the entries as of the call (JS's map
-  and set iterators are live views).
+  characters (code points). A map's and a set's are live too.
 - `for...of` over a map, or over its `keys()`, `values()` or `entries()`, is live as in JS:
   entries the body adds are visited, deleted ones are not. That holds for a map in a variable,
   a field, a getter, an array element or a call result (`for (const [k, v] of ms[0])`). The
   map is read once, when the loop starts: assigning another map to its source in the body does
   not change what the loop visits.
-- `IterableIterator<T, E>`, `IteratorObject<T, E>` and `AsyncIterableIterator<T, E>` are TS's
+- `IterableIterator<T>`, `IteratorObject<T>` and `AsyncIterableIterator<T>` are TS's
   iterators that are also iterable (`[Symbol.iterator]()` returns the iterator itself, declared
-  as `Iterator<T, E>`, since Velt has no covariant returns). Generators implement them and may
+  as `Iterator<T>`, since Velt has no covariant returns). Generators implement them and may
   be declared to return them (`function* f(): IterableIterator<number>`), and such a value
-  converts to an `Iterable<T, E>` / `AsyncIterable<T, E>`. It does not convert to an
-  `Iterator<T, E>` yet (interface values don't convert to the interfaces they extend); call
+  converts to an `Iterable<T>` / `AsyncIterable<T>`. It does not convert to an
+  `Iterator<T>` yet (interface values don't convert to the interfaces they extend); call
   `it[Symbol.iterator]()` for one.
 - TS's two-argument `IteratorResult<T, TReturn>` is `IteratorResult<T>` when `TReturn` means
   "nothing" (`void`, `undefined`, `unknown`, `any`); another `TReturn` is an error, since a
   finished result carries no value. The second argument of `IterableIterator`,
   `IteratorObject` and `AsyncIterableIterator` follows `Generator`'s rules: it is dropped when
-  it means "nothing", and is the error type `E` otherwise.
+  it means "nothing".
 
 ```ts
 class Countdown implements Iterator<i64> {
@@ -272,15 +264,15 @@ consumed as the array of its characters or entries, as `for...of` iterates it.
 ## `for await`
 
 ```ts
-interface AsyncIterator<T, E = never> {
-  next(): Promise<IteratorResult<T>, E>;
+interface AsyncIterator<T> {
+  next(): Promise<IteratorResult<T>>;
   async return(): Promise<IteratorResult<T>> {   // early exit; the default does nothing else
     return { done: true };
   }
 }
 
-interface AsyncIterable<T, E = never> {
-  [Symbol.asyncIterator](): AsyncIterator<T, E>;
+interface AsyncIterable<T> {
+  [Symbol.asyncIterator](): AsyncIterator<T>;
 }
 ```
 
@@ -290,13 +282,13 @@ interface AsyncIterable<T, E = never> {
   elsewhere it is an error that names the fix. It calls `src[Symbol.asyncIterator]()` once, then awaits `next()` until a result is
   `done`. `src` may be any type with that method (a class, an `AsyncIterable<T>` value, an
   [async generator](/docs/reference/functions/#async-generators)).
-- **Typed errors**: the loop rethrows what `next()` rejects with (`E`), like `for...of`.
+- The loop throws what `next()` rejects with.
 - **Early exit**: leaving the loop before `done` (`break`, `return`, a thrown error, a labeled
   `break` / `continue` of an outer loop) awaits the iterator's `return()` exactly once, as in
   JS; for an async generator that runs its `finally` blocks, which may `await` themselves.
 - Over a **sync** source (an array, an iterable, a generator) `for await` works like JS too:
-  each value that is a promise is awaited (`for await (const v of [load(a), load(b)])`), other
-  values are used as they are. An array of promises is consumed: its promises move into the
+  each value that is a promise is awaited (`for await (const v of [load(a), load(b)])`), and after
+  every value, a promise or not, other code that is ready gets its turn. An array of promises is consumed: its promises move into the
   loop, so a variable holding the array cannot be used after it.
 - `for await (const x of agen(a))` over a direct async generator call keeps the generator's
   state inside the enclosing async function's: no allocation (see

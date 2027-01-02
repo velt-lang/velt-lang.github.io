@@ -1010,8 +1010,8 @@ console.log(sq.name, sq.side);                    // shape of 4 2
 console.log(describe(new NotFound("no user")));   // Error: no user
 ```
 
-Type parameters may have **defaults** (`interface Iterator<T, E = never>`), used when a type leaves
-the argument out (`Iterator<i64>` is `Iterator<i64, never>`) and when nothing infers
+Type parameters may have **defaults** (`class Page<T, M = string>`), used when a type leaves
+the argument out (`Page<i64>` is `Page<i64, string>`) and when nothing infers
 it in a `new` or a static method call (`new D(1)` of `class D<T = i64>` is a `D<i64>`);
 functions and methods take them too ([Generic functions](/docs/reference/functions/#generic-functions)). As
 in TypeScript, a default may use only the parameters declared before it, a parameter without a
@@ -1050,19 +1050,10 @@ builtins included, at zero cost (the calls are direct):
 - **Function types**: `extend<R> (() => R) { … }` applies to every function without
   parameters (closures, named functions, values of a function type), `extend<A, R> ((a: A) =>
   R)` to those with one, and `extend<A, R> ((...xs: A[]) => R)` to those with a rest parameter
-  only. A function type written without `throws` in a target fits a function that throws
-  anything: it has a type parameter of its own for that, so `this` in the block is the
-  receiver with its error type, and calling `this()` throws what the receiver throws. That
-  parameter has no name in the block (a type `E` in scope keeps its meaning there); messages
-  show it as `E`, or as `E1`, `E2`, … when the block, one of its methods or its scope has a
-  type of that name, and hovers leave it out of the method's type parameters. To name it,
-  write the parameter (`extend<R, E> (() => R throws E)`); a fixed error type (`() => R
-  throws Error`) is an error. A function type written without `throws` in a method's
-  signature can't hold `this` (`self(): () => R { return this; }` is an error: expected `() =>
-  R`, found `() => R throws E`), as a function type's error type parameter isn't assignable to
-  such a site anywhere; write the parameter and return `() => R throws E`. A function type in a type alias the target names (`extend<R>
-  Thunk<R>`) or inside another type (`extend<R> Array<() => R>`) is matched the same way. A
-  generic function's value is not of a function type, and gets only blanket blocks.
+  only. It fits a function that throws too, and calling `this()` then throws what the function
+  throws. A function type in a type alias the target names (`extend<R> Thunk<R>`) or inside another
+  type (`extend<R> Array<() => R>`) is matched the same way. A generic function's value is not of a
+  function type, and gets only blanket blocks.
 
   ```ts
   extend<R> (() => R) {
@@ -1106,11 +1097,9 @@ builtins included, at zero cost (the calls are direct):
   (`extend Money { [Symbol.add](o: Money): Money { … } }`), but not to a number type,
   `string`, arrays or other built-in types, whose operators are fixed.
 - A type becomes `Comparable` by defining `compareTo` in an `extend` block
-  ([Comparable](#comparable)), and `Iterable<T, E>` by defining `[Symbol.iterator]()`
-  returning an `Iterator<T, E>`, or as a generator method (`*[Symbol.iterator](): Generator<T, E>`); `[Symbol.asyncIterator]()` makes it an `AsyncIterable<T, E>`
-  ([Iterables](/docs/reference/control-flow/#iterables)). A generator method there that throws must write
-  its error type in its result (`Generator<T, E>`): the interface's type is fixed before
-  bodies are checked.
+  ([Comparable](#comparable)), and `Iterable<T>` by defining `[Symbol.iterator]()`
+  returning an `Iterator<T>`, or as a generator method (`*[Symbol.iterator](): Generator<T>`); `[Symbol.asyncIterator]()` makes it an `AsyncIterable<T>`
+  ([Iterables](/docs/reference/control-flow/#iterables)).
 - Scope: an extension applies wherever its module is loaded; `extend` blocks cannot be
   exported.
 - **Planned**: `static readonly` constants in `extend`; module scoping (an extension is visible

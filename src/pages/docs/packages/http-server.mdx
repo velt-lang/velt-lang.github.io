@@ -91,8 +91,8 @@ until `server.close()`; dropping the `HttpServer` value does not stop it. A prog
 
 ## `serve(opts, handler)`
 
-`serve<E, F>(opts: HttpServeOptions, handler: (req: Request, info: ServeInfo) => Response |
-Promise<Response, E> throws F): Promise<HttpServer, IoError>`.
+`serve(opts: HttpServeOptions, handler: (req: Request, info: ServeInfo) => Response |
+Promise<Response>): Promise<HttpServer>`.
 
 `HttpServeOptions` holds:
 
@@ -114,8 +114,7 @@ A `serve` that fails (an address in use, a TLS certificate or key that does not 
 `IoError`.
 
 - A handler returns a `Response` or a promise of one: an arrow or any function value, sync or
-  `async` (`serve({ port: 8080 }, handle)`), and may take only `req`. `E` is what its promise
-  rejects with, `F` what it throws.
+  `async` (`serve({ port: 8080 }, handle)`), and may take only `req`.
 - A handler that throws, or whose promise rejects, gets a 500 response (`Internal Server
   Error`) and its error is printed to stderr, as in Deno and Bun. So does a response with an
   invalid header name or value.
@@ -541,8 +540,8 @@ console.log(r.status, await r.text()); // 200 hello name=ada
 server.close();
 ```
 
-`serveHttp<E>(opts: HttpServeOptions, handler: (req: HttpRequest, res: HttpResponse) =>
-Promise<void, E> throws E): Promise<HttpServer>` takes the [same options](#serveopts-handler).
+`serveHttp(opts: HttpServeOptions, handler: (req: HttpRequest, res: HttpResponse) =>
+Promise<void>): Promise<HttpServer>` takes the [same options](#serveopts-handler).
 One task serves each connection; requests on one HTTP/1.1 connection are answered in order.
 
 - Requests are framed strictly as RFC 9112 says, so that a proxy in front of the server cannot

@@ -2103,9 +2103,6 @@ const s: Settings = { host: "example.org", port: 443 };
 console.log(show(parse("a=1")), read(s, "port")); // a -> 1 443
 ```
 
-A function generic only over the errors its callbacks throw (`setTimeout<E>(task: () => Promise<void, E>, ms: i64)`) has the function type without them (`typeof setTimeout` takes a
-callback that does not throw), as TypeScript declares such functions without type parameters.
-
 Not supported yet (each is an error): `typeof` of another generic function (outside
 `ReturnType`, `Parameters` and fields, above), of an `async` or
 generator function (function types have no type parameters), of a class or enum itself (TypeScript's constructor
@@ -3335,8 +3332,8 @@ console.log([...range(1, 3)]); // [ 1, 2, 3 ]
   literal [implementing it](#object-literals-implementing-interfaces), next to the others, and
   `this` in it is the object: an `IterableIterator<T>` written as `{ next() { … }, [Symbol.iterator]() { return this; } }` is the iterator, so a loop over it goes on from where
   `next()` left off, as in Node.
-- The value is an object of std's that holds the method and implements `Iterable<T, E>`
-  (`AsyncIterable<T, E>`); annotate it as `Iterable<T>`.
+- The value is an object of std's that holds the method and implements `Iterable<T>`
+  (`AsyncIterable<T>`); annotate it as `Iterable<T>`.
 
 ### Object literals implementing interfaces
 

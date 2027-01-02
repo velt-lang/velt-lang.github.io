@@ -79,7 +79,7 @@ throw:
 class OutOfStock extends Error {}
 class TooSlow extends Error {}
 
-async function fetchPrice(item: string): Promise<f64> throws OutOfStock {
+async function fetchPrice(item: string): Promise<f64> {
   await sleep(item.length as i64 * 5);
   if (item == "caviar") {
     throw new OutOfStock(`no ${item} today`);
@@ -87,13 +87,12 @@ async function fetchPrice(item: string): Promise<f64> throws OutOfStock {
   return item.length as f64 * 1.5;
 }
 
-async function priceWithin(item: string, ms: i64): Promise<f64> throws OutOfStock | TooSlow {
-  const price = async (): Promise<f64> throws OutOfStock | TooSlow => await fetchPrice(item);
-  const timeout = async (): Promise<f64> throws OutOfStock | TooSlow => {
+async function priceWithin(item: string, ms: i64): Promise<f64> {
+  const timeout = async (): Promise<f64> => {
     await sleep(ms);
     throw new TooSlow(`no price within ${ms} ms`);
   };
-  return await Promise.race([price(), timeout()]);
+  return await Promise.race([fetchPrice(item), timeout()]);
 }
 
 console.log(await priceWithin("water", 100));               // 7.5, and the timer is dropped
@@ -104,19 +103,17 @@ try {
 }
 ```
 
-Every promise in one `Promise.race` (or `all`, `allSettled`, `any`) must have the same type,
-including the error type: `Promise<f64, OutOfStock | TooSlow>` here. That is why both closures
-declare the same `throws` clause; a `throws` clause may allow more than the body throws.
+[`velt/task`](/docs/std/task/) has a ready-made `timeout(p, ms)`, [below](#task-scopes-and-timeouts).
 
 ## Errors in concurrent work
 
-Errors are typed in async code too: a promise's type carries what it can reject with, and
-`await` rethrows it.
+`await` throws what the promise was rejected with, so `try` and `catch` work as in code without
+promises.
 
 ```ts
 class OutOfStock extends Error {}
 
-async function fetchPrice(item: string): Promise<f64> throws OutOfStock {
+async function fetchPrice(item: string): Promise<f64> {
   await sleep(5);
   if (item == "caviar") {
     throw new OutOfStock(`no ${item} today`);
@@ -126,7 +123,7 @@ async function fetchPrice(item: string): Promise<f64> throws OutOfStock {
 
 try {
   await Promise.all([fetchPrice("tea"), fetchPrice("caviar")]);
-} catch (e) {                                   // e: OutOfStock
+} catch (e) {
   console.log("all failed:", e.message);
 }
 
@@ -156,9 +153,9 @@ error, which aborts `scope.signal` so the siblings stop. `timeout(p, ms)` reject
 `TimeoutError` when `p` is too slow.
 
 ```ts
-import { AbortError, AbortSignal, TaskScope, taskScope, timeout, TimeoutError } from "velt/task";
+import { taskScope, timeout, TimeoutError } from "velt/task";
 
-async function fetchPart(n: i64, signal: AbortSignal): Promise<i64> throws AbortError {
+async function fetchPart(n: i64, signal: AbortSignal): Promise<i64> {
   for (let i = 0; i < n; i++) {
     signal.throwIfAborted();                 // stops once a sibling failed
     await sleep(2);
@@ -166,7 +163,7 @@ async function fetchPart(n: i64, signal: AbortSignal): Promise<i64> throws Abort
   return n * 10;
 }
 
-const total = await taskScope(async (scope: TaskScope<AbortError>): Promise<i64> throws AbortError => {
+const total = await taskScope(async (scope) => {
   const a = scope.spawn(fetchPart(3, scope.signal));
   const b = scope.spawn(fetchPart(5, scope.signal));
   return (await a) + (await b);
@@ -201,7 +198,9 @@ sequenceDiagram
 ## Using every core with `spawn`
 
 `spawn(f())` or `spawn(async () => …)` runs work as its own task on any core and returns a
-promise for the result. A spawned task runs even if nobody awaits it.
+promise for the result. A spawned task runs even if nobody awaits it. Velt starts one worker thread for
+each core the process may use, so a container with a CPU limit gets fewer; `VELT_THREADS` sets
+another number.
 
 ```ts
 function sumOfSquares(from: i64, to: i64): i64 {
@@ -294,9 +293,9 @@ WebSocket messages, ticks — is consumed with `for await`, as in TypeScript. A 
 values between tasks and ends the loop once it is closed and drained:
 
 ```ts
-import { channel, Channel, ChannelClosed } from "velt/sync";
+import { channel, Channel } from "velt/sync";
 
-async function worker(id: i64, jobs: Channel<string>, results: Channel<string>): Promise<void> throws ChannelClosed {
+async function worker(id: i64, jobs: Channel<string>, results: Channel<string>): Promise<void> {
   for await (const job of jobs) {
     await results.send(`worker ${id} did ${job}`);
   }
@@ -328,7 +327,8 @@ for other receivers. Your own sources are `async function*` generators
 `sleep(ms)` pauses the current async function. [`velt/time`](/docs/std/time/timers/) has
 `setImmediate` and `Ticker`, a drift-free interval you iterate with `for await (const n of
 ticker)` or pull with `await ticker.tick()`. `setTimeout` and `setInterval` are globals, as in
-TypeScript.
+TypeScript. A wait of 0 takes 1 ms, as `setTimeout(f, 0)` does. To let other work that is ready run
+first, write `await yieldNow()`.
 
 ## Performance
 

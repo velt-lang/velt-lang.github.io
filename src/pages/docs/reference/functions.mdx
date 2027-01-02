@@ -19,7 +19,7 @@ function scale(xs: f64[], k: f64 = 2.0): f64[] {
 }
 ```
 
-- `function name(p: T, q: U = default): R { … }`, optionally with a `throws E` clause after the
+- `function name(p: T, q: U = default): R { … }`, optionally with a [`throws` clause](/docs/reference/errors/#throws-clauses) after the
   return type ([Errors](/docs/reference/errors/)). Parameter types are required, except that a parameter with
   a default the type plainly shows has that type, as in TypeScript (`status = 302` is a
   `number`, `live = true` a `boolean`; the same literals, `new C(…)` and arrays of them that type
@@ -555,10 +555,7 @@ the parameter that grows, when the grown argument is an object type (a struct, c
 type, array, tuple, map or function type). An instantiation whose argument is such an object type
 does not compile that branch (`g(x)` still runs; if it returns `true`, which its type rules
 out, the program stops with a `TypeError`), so the recursion ends there. An argument that may
-hold a primitive (a union with a primitive member, `any`, `unknown`) keeps the branch. What
-the branch throws is part of the function's error type only for the instantiations that have
-it (`throw new Fail(x)` there makes `depth<number>` throw `Fail<number>`, and
-`depth<{ value: number }>` nothing). The recursion is still rejected when only a value
+hold a primitive (a union with a primitive member, `any`, `unknown`) keeps the branch. The recursion is still rejected when only a value
 bounds it (`if (n > 0) return depth({ value: x }, n - 1)`): the type predicate is what tells
 the instantiations apart.
 
@@ -636,24 +633,21 @@ console.log(g.next(), g.next().value, g.next().done);  // { value: 1, done: fals
 ```
 
 - `function* name(…): Generator<T>` is a **generator**, and so is a method written `*name()`,
-  `static *name()` or `*[Symbol.iterator]()`. Calling one creates a `Generator<T, E>`
+  `static *name()` or `*[Symbol.iterator]()`. Calling one creates a `Generator<T>`
   ([prelude](/docs/std/prelude/#iteration)) without running the body. Each `next()` runs the
   body up to its next `yield v` and returns `{ value: v, done: false }`; when the body ends it
-  returns `{ done: true }`, and keeps doing so (`next().value` is then `null`; `undefined` in a
-  `Generator<any>` or `Generator<unknown>`, as in JS). A `Generator<T, E>` is an `Iterator<T, E>` and
-  an `Iterable<T, E>` (its `[Symbol.iterator]()` returns itself), so `for...of` takes it
+  returns `{ value: undefined, done: true }`, and keeps doing so. A `Generator<T>` is an `Iterator<T>` and
+  an `Iterable<T>` (its `[Symbol.iterator]()` returns itself), so `for...of` takes it
   ([Iterables](/docs/reference/control-flow/#iterables)).
 - The return type is required: `Generator<T>`, `Iterator<T>`, `Iterable<T>`,
   `IterableIterator<T>` or `IteratorObject<T>`, where `T` is the type of the yielded values; a
-  call has that type, with the generator's error type as `E`.
+  call has that type.
   `return;` ends the generator; there is no `TReturn`, so `return value` is an error. A bare
   `yield` is allowed in a `Generator<void>` only.
 - TypeScript's spellings `Generator<T, void>` and the same with `undefined`, `unknown` or `any`
   as `TReturn` mean `Generator<T>`, so TS signatures compile as they are; so do `Iterator`,
-  `Iterable` and their async twins. Any other second type argument is the error type `E` and
-  must be one (a class extending `Error`, a union of them, an interface or a type parameter):
-  `Generator<number, string>` is an error naming the fix, since there it can only be TS's
-  return type.
+  `Iterable` and their async twins. Another return type, as in `Generator<number, string>`, is an
+  error that says what to write instead.
 - **`next(value)`**: the third type argument of `Generator<T, X, N>` is TypeScript's `TNext`,
   the type of a `yield` expression's value and of `next(value)`'s argument
   (`Generator<number, void, string>`: `const s = yield 1` is a `string`). The first `next()`
@@ -692,13 +686,8 @@ console.log(g.next(), g.next().value, g.next().done);  // { value: 1, done: fals
   `for...of` takes. In a generator that takes `next(value)` (or in a program that calls
   `throw()`), `yield*` of a generator of the same `T` (and `N`, or none) passes `next(value)`,
   `throw(e)` and closing on to it; an error it does not catch is thrown at the `yield*`.
-- **Errors**: `E` is what the body throws, inferred like a function's `throws` (or written:
-  `Generator<T, E>`, also through a type alias such as `type Gen = Generator<i64, A>`, or
-  `throws E` after the return type). `next()` throws it, and so does
-  `for...of` over the generator; creating the generator never throws. A generator that threw is
-  done. A generator method implementing an interface whose result names an error type writes
-  it: `class Lines implements Iterable<string, IoError>` declares `*[Symbol.iterator](): Iterator<string, IoError>`. Each class keeps its own `E`: calling a generator method never
-  throws, so implementations of one interface method don't share an error type.
+- **Errors**: `next()` throws what the body throws, and so does `for...of` over the generator;
+  creating the generator never throws. A generator that threw is done.
 - **Closing**: `return()` (which `for...of` calls when it is left early), the end of a `using`
   block (`using g = gen();`), and dropping the generator all close a generator suspended at a
   `yield`: its `finally` blocks run and its `using` values are disposed, as if the `yield` were
@@ -757,7 +746,7 @@ console.log([...evens(5)], [...tens(3)]);  // [ 0, 2, 4 ] [ 0, 10, 20 ]
 ```
 
 - `function* (…): Generator<T> { … }` and `async function* (…): AsyncGenerator<T> { … }` are
-  generator function values, optionally named (`function* walk(…)`); their type is `(…) => Generator<T, E>` with the body's error type as `E` (a call never throws). Other `function`
+  generator function values, optionally named (`function* walk(…)`); their type is `(…) => Generator<T>`. Other `function`
   expressions are [function expressions](#function-expressions).
 - At module level, `const g = function* (…) { … };` is the generator function `g`.
 - Elsewhere it is a closure that uses the variables around it as JS does: its generators see
@@ -789,22 +778,20 @@ for await (const p of pages(3)) {
 
 - `async function* name(…): AsyncGenerator<T>` is an **async generator**, and so is a method
   written `async *name()`, `static async *name()` or `async *[Symbol.asyncIterator]()`. Its
-  body may both `await` and `yield`. Calling one creates an `AsyncGenerator<T, E>`
+  body may both `await` and `yield`. Calling one creates an `AsyncGenerator<T>`
   ([prelude](/docs/std/prelude/#iteration)) without running the body; each `next()` returns a
-  `Promise<IteratorResult<T>, E>` that runs the body to its next `yield`, awaiting what it
-  awaits on the way. It is an `AsyncIterator<T, E>` and an `AsyncIterable<T, E>`, so
+  `Promise<IteratorResult<T>>` that runs the body to its next `yield`, awaiting what it
+  awaits on the way. It is an `AsyncIterator<T>` and an `AsyncIterable<T>`, so
   [`for await`](/docs/reference/control-flow/#for-await) takes it.
 - The return type is required: `AsyncGenerator<T>`, `AsyncIterator<T>`, `AsyncIterable<T>`
   or `AsyncIterableIterator<T>` (a sync result type on an `async function*`, or an async one on a `function*`, is an error
   naming the fix).
 - `yield* src` delegates to an async iterable (another async generator) and, as in JS, to a
   sync one (a generator, an array).
-- `yield p` where `p` is a promise (`Promise<T, E2>`) awaits it before yielding its value, as in
-  JS: `yield fetchPage(i)` yields the page. If it rejects, the error is thrown at the `yield`,
-  and `E2` joins the generator's error type.
-- **Errors**: `E` is what the body throws, awaited calls included, inferred or written
-  (`AsyncGenerator<T, E>`). `next()` rejects with it, and `for await` rethrows it, whether it
-  is thrown before or after the body's first `await`. A generator that threw is done.
+- `yield p` where `p` is a promise awaits it before yielding its value, as in
+  JS: `yield fetchPage(i)` yields the page. If it rejects, the error is thrown at the `yield`.
+- **Errors**: `next()` rejects with what the body throws, awaited calls included, and `for await`
+  throws it. A generator that threw is done.
 - **Closing**: `return()` (which `for await` awaits when it is left early) and `await using g = agen()` close a generator suspended at a `yield` like a sync one, and here its `finally`
   blocks may `await` (so may `await using` disposals in the body); `return()` resolves once
   they are done. A `using` block's end and dropping the generator close it without awaiting:
@@ -999,8 +986,7 @@ console.log(id, twice(1), await later(1)); // aa-ba [ 1, 1 ] 2
   ```
 - A function returning `T` is also accepted where the function type returns a union with `T`
   as a member (`(x: number) => Resp` for `(x: number) => Resp | Promise<Resp>`), as in TS; its
-  result converts to the union. An error type parameter that nothing fixes
-  (`<E>(h: (x: number) => Resp | Promise<Resp, E>)` called with a sync function) is `never`.
+  result converts to the union.
 - A value whose type is a **union of function types** with the same parameters can be called:
   the call runs whichever function the value holds, and its result is the union of their
   results (a `void` member makes it `T | null`; `await` on that gives `void`). Members may take
@@ -1021,8 +1007,8 @@ console.log(id, twice(1), await later(1)); // aa-ba [ 1, 1 ] 2
   ```
 - [Methods as values](#methods-as-values): `obj.method` read without calling it is a function
   value bound to `obj`.
-- **Function types** `(x: T) => U` accept closures and named functions alike. One that may
-  throw says so: `(x: T) => U throws E` ([Errors](/docs/reference/errors/#checks-that-throw-a-typeerror)). Calling a named
+- **Function types** `(x: T) => U` accept closures and named functions alike, also ones
+  that throw ([Errors](/docs/reference/errors/#throws-clauses)). Calling a named
   function through a value behaves like calling it directly: an object it keeps or modifies is
   the caller's object. A promise passed through a function value is shared with the function,
   as any object is.
@@ -1407,10 +1393,8 @@ overloaded function): where a generic function type is expected it is called thr
 signatures.
 
 Velt compiles the value's code once per list of type arguments the program calls such values
-with, and a call picks its entry from a table, so nothing is boxed (no `any`). Without a
-`throws` clause the type throws what the values stored into it throw (a generic arrow throwing
-`NotFound` makes calls through the type throw it), found as for
-[dynamic calls](/docs/reference/errors/#checks-that-throw-a-typeerror). Generic function values, like other
+with, and a call picks its entry from a table, so nothing is boxed (no `any`).
+A `try` around a call through it takes what the function throws. Generic function values, like other
 function values, can't be printed.
 
 <Callout kind="warn" title="Not supported yet">

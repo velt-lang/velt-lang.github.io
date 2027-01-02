@@ -16,8 +16,8 @@ import { Callout } from '@/components/mdx';
 functions and arrows, and among the [top-level statements](#top-level-await) of the file a
 program starts from; anywhere else it is an error
 (``` `await` is only allowed inside async functions ```). Async methods and async arrows work the
-same way. A program's top-level code (or its `main`) runs on the runtime, a multi-threaded tokio
-executor with one worker per core.
+same way. A program's top-level code (or its `main`) runs on the standard library's scheduler, with
+one worker per core the process may use.
 
 An async arrow passed where a `void` function is expected (`onClick?: () => void`, a
 `(() => void) | null` parameter) is accepted, as in TypeScript: each call starts the arrow's
@@ -143,7 +143,7 @@ Promises behave like JavaScript's, at Rust's cost:
   in the order their timers were created, like `setTimeout` callbacks in Node, also under
   `Promise.all`: with `const b = step("b", 0); const a = step("a", 30);` and the task held up
   past both deadlines, `await Promise.all([a, b])` resumes `b` first. A timer that is
-  already due when it is first waited for (`sleep(0)`, or a `sleep` awaited after its delay
+  already due when it is first waited for (a `sleep` awaited after its delay
   passed) also waits for its turn: the code after it never runs before the synchronous code
   that started it, nor before timers due earlier. `sleep`s of different tasks have no order
   between them, since the tasks run in parallel; `setTimeout`, `setInterval` and `setImmediate`
@@ -208,8 +208,7 @@ every holder dropped it without awaiting it. A promise that is never shared cost
 extra; a shared one costs a small side record and one share of the result per `await`.
 
 Every holder is the same promise for `===`, `Object.is`, `includes`, `indexOf` and `Set` / `Map`
-keys, as in Node, also once it is passed where a `Promise<unknown>` (or a promise with a wider
-error type) is expected: a `Set<Promise<unknown>>` counts a promise once however often it is
+keys, as in Node, also once it is passed where a `Promise<unknown>` (or another wider type) is expected: a `Set<Promise<unknown>>` counts a promise once however often it is
 added, and awaiting it anywhere handles its rejection for the set too, as handling any of its
 conversions does. `p.then(f)` is
 another promise. Identity stays on the task that holds the promise: holders handed to another
@@ -363,21 +362,23 @@ copy a `Conn` for another thread …```.
 
 ## Combinators
 
-- `Promise.all(ps: Promise<T, E>[]): Promise<T[], E>`: the results, in order; rejects as soon
-  as one promise rejects.
-- `Promise.race(ps): Promise<T, E>`: the first to settle; the others keep running to
+- `Promise.all(ps: Promise<T>[]): Promise<T[]>`: the results, in order; rejects as soon as one
+  promise rejects. An array literal may mix types and plain values, as in TypeScript:
+  `const [n, s] = await Promise.all([count(), name()])`. Each call in it starts as its element is
+  reached.
+- `Promise.race(ps): Promise<T>`: the first to settle; the others keep running to
   completion. Of the promises that settled before the call, the first in array order wins, even
   when a later one settled earlier, and it wins over any promise that settles after the call, as
   in Node (a settled promise queues its reaction when `race` subscribes to it).
-- `Promise.allSettled(ps)`: a `PromiseSettledResult<T, E>[]`, where each element is
-  `{ status: "fulfilled"; value: T } | { status: "rejected"; reason: E }`.
+- `Promise.allSettled(ps)`: a `PromiseSettledResult<T>[]`, where each element is
+  `{ status: "fulfilled"; value: T } | { status: "rejected"; reason }`.
 - `Promise.any(ps): Promise<T>`: the first to fulfill (of promises fulfilled before the call,
   the first in array order); `AggregateError` when all of them reject (or the array is empty).
 - The combinators leave the array and its promises as they are, as in JS: a program can read
   `ps` (its length, `await ps[0]`) after `await Promise.all(ps)`. They read the array once,
   when called: pushing to it, replacing an element or truncating it afterwards doesn't change
   the result.
-- `Promise.withResolvers<T, E>()`: a pending promise with its `resolve` and `reject`
+- `Promise.withResolvers<T>()`: a pending promise with its `resolve` and `reject`
   ([below](#promisewithresolvers)).
 - `Promise.resolve(value): Promise<T>`: a promise fulfilled with `value` (`Promise.resolve()`
   is a `Promise<void>`; a promise passed in is returned as it is, as in JS). `T` comes from the
@@ -385,7 +386,7 @@ copy a `Conn` for another thread …```.
   promise members (`R | Promise<R>`, a sync-or-async callback's result) gives its promise
   itself or a promise of its value; promises of another payload type than the others' are not
   supported yet.
-- `Promise.reject(reason: E): Promise<T, E>`: a promise rejected with `reason`. `T` comes from
+- `Promise.reject(reason): Promise<T>`: a promise rejected with `reason`. `T` comes from
   the type argument (`Promise.reject<string>(e)`) or the expected type, else it is `never`.
 
 ```ts
@@ -399,10 +400,7 @@ try {
 }
 ```
 
-All promises in one call must have the same value type (**Planned**: different ones).
-Their error types may differ: an array of promises rejecting with `A` and with `B` (or never
-rejecting) is an array of promises rejecting with `A | B`, and the combinator rejects with
-that. Like in JS, every promise passed to a
+Like in JS, every promise passed to a
 combinator is *handled*: one that loses (or is left behind) and rejects later has its error
 dropped, not reported as uncaught, so a timeout written as a rejecting promise in a
 `Promise.race` is fine once the work won (`Promise.allSettled` awaits every promise itself).
@@ -439,8 +437,7 @@ like any stored promise:
 A callback that returns a promise is awaited (flattened): `p.then((id) => load(id))` is a
 promise of what `load` resolves to, settled in as many steps as in Node (one to adopt the
 returned promise, one after it settles). The new promise rejects with what `p` rejects with (unless
-it is handled) and with what the callback throws, which may be another error type: the new
-promise then rejects with either (`any` when either is `any`). The same holds for `finally`. A `then` chain kept as a statement
+it is handled) and with what the callback throws. The same holds for `finally`. A `then` chain kept as a statement
 (`p.then(f);`) is not a floating promise: it runs to completion, and a rejection nobody handles
 is reported as uncaught, like a dropped promise, once the microtask queue is empty (as in
 Node). `queueMicrotask(f)` runs `f` as such a callback, but an error `f` throws ends the
@@ -476,7 +473,7 @@ callbacks queued later than in Node; `.then` callbacks and `queueMicrotask` jobs
 ```ts
 class Failed extends Error {}
 
-async function load(id: number): Promise<string, Failed> {
+async function load(id: number): Promise<string> {
   if (id < 0) {
     throw new Failed(`no item ${id}`);
   }
@@ -1084,31 +1081,15 @@ the module lock, and `read` callbacks still run next to each other.
 
 ## Errors
 
-Errors are typed like everywhere else ([Errors](/docs/reference/errors/)). A promise's type carries what it
-can reject with: `Promise<T, E>`. A `Promise<T>` written without an error type rejects with what
-the promises stored into it reject with (see below), and never rejects when none of them can.
+A promise's type is `Promise<T>`; it doesn't say what the promise can reject with. `await` throws the
+reason, and a `catch` around it gets it as around any call ([Errors](/docs/reference/errors/#promises)).
+That holds for a direct `await f()`, a stored promise, a spawned task's handle and the combinators.
 
-- An async function's `throws` clause (`async function f(): Promise<T> throws E`, or the
-  inferred one) is its promise's `E`. In a function type, `throws` after a `Promise` result is
-  the promise's `E`: `() => Promise<T> throws E`. So it is for an interface method returning a
-  promise (`load(id: string): Promise<User> throws NotFound`, or `Promise<User, NotFound>`):
-  calling it through the interface returns a `Promise<User, NotFound>`, and its
-  implementations are `async` methods (a synchronous one may return a promise only when the
-  method's promise cannot reject). The same holds for a class method returning a promise that
-  a subclass overrides: the base method and every override are `async` when any of them can
-  fail, unless the failing one only returns a rejecting promise: a synchronous override whose
-  body throws nothing may return a promise that rejects, when both results are `Promise<T>`
-  written without an error type, and the base method's promise then rejects with that too. An
-  abstract method never runs, so it is never the one that must be `async`:
-  `abstract read(): Promise<u8[], IoError>` (or `Promise<u8[]>`, or
-  `Promise<u8[]> throws IoError`) is implemented by `async read(): Promise<u8[], IoError> { … }`
-  (or one whose errors are inferred), as an interface method is. The error type written in a
-  base method's promise, abstract or not, bounds what its `async` overrides may reject with (an
-  override rejecting with more is an error:
-  ``` `Sub.read` throws `Other`, but `Base.read` does not allow it ```). A getter cannot be `async`, so a getter returning a promise from an interface cannot
-  fail, and overridden getters throw at the read. A method declared as returning a type
-  parameter (`get(): T`) throws its errors for every type argument: an `async` implementation
-  for `T = Promise<…>` must not fail. A default body of such an interface method can be `async` too:
+- A `throws` clause stands after the result type of an async function, and checks its body:
+  `async function f(): Promise<T> throws NotFound`. An interface's or a base class's clause bounds the
+  methods that implement it.
+- An executor of `new Promise` that throws rejects the promise.
+- A promise held as an `any` is awaited, and its rejection caught, like any other.
 
 ```ts
 class NotFound extends Error {}
@@ -1139,44 +1120,6 @@ try {
 }
 ```
 
-- Awaiting rethrows the typed error: a direct `await f()`, a stored promise
-  (`const p = f(); … await p`), a spawned task's handle, `await Promise.race(ps)` (the first
-  promise to settle), and `await Promise.all(ps)`, which rejects as soon as one promise rejects,
-  like JS (the others keep running to completion). `Promise.allSettled` reports each rejection as
-  `{ status: "rejected"; reason: E }`.
-- A promise converts to a promise type whose error type allows all of its errors: a
-  `Promise<T>` can be used as a `Promise<T, E>`, and a `Promise<T, E1>` as a
-  `Promise<T, E1 | E2>`, wherever that type is expected (a typed variable or array, an
-  argument, a return value). An array literal without an expected type still takes its element
-  type from its first element, so mixed arrays need a type:
-  `const ps: Promise<string, Timeout>[] = [work(), rejectAfter(50)]`.
-- As in TypeScript, a promise that rejects can be stored where a `Promise<T>` written without an
-  error type is expected: returned from a function declared `: Promise<T>` that is not `async`,
-  assigned to a variable or field of that type (also `Promise<T> | null`, a field's value in an
-  object literal: `pending.push({ id, promise: render() })`, and a `Record` literal's value or
-  one set by index, also through a type alias), passed for such a parameter, pushed to a
-  `Promise<T>[]` or set as a value of a `Map<K, Promise<T>>`. Each such written type (each place
-  it is written) then rejects with what is stored into it, inferred over the whole program as for
-  [function types written without `throws`](/docs/reference/errors/#checks-that-throw-a-typeerror), so awaiting
-  a value read from it throws those errors and a `try` around the `await` catches them, as in
-  Node. A value of that type stored into another such type takes its errors along. The result
-  type of an `async` function is not such a type: it rejects with what the function throws.
-  Where the compiler can't tell which written type the promise is stored into (a promise stored
-  through `any`, an element of an untyped array), the error type must be written
-  (`Promise<T, E>`).
-- Generators work the same way: an `AsyncGenerator<T>` or `Generator<T>` written without
-  Velt's error type throws what the generators stored there throw, as `Promise<T>` rejects with
-  what is stored into it, and a written `AsyncGenerator<T, E>` stays exact. A generator converts
-  to a generator type whose error type allows all of its errors (an `AsyncGenerator<T>` or
-  `AsyncGenerator<T, RangeError>` where an `AsyncGenerator<T, RangeError | TypeError>` is
-  expected), yielding the same values. An interface method whose result is `AsyncGenerator<T>`
-  (or `Generator<T>`) without an error type takes the errors of the generators that object
-  literals return for it (`{ chunks: (n) => parts(n) }`, a method, or a named function), so
-  implementations may throw different errors. Promises spread into an array of promises with a
-  wider error type (`[...map.values()]`) convert too.
-- A promise nobody can await reports its error as uncaught: see
-  [Uncaught rejections](#uncaught-rejections).
-
 ### Uncaught rejections
 
 A promise nobody can await reports its error as uncaught (`Uncaught <Type>: <message>`, exit
@@ -1204,10 +1147,8 @@ first depends on the scheduling).
 
 ## `new Promise`
 
-`new Promise<T, E>((resolve, reject) => …)` runs the executor at once and wraps callback APIs.
-`T` and `E` come from the type arguments or from the expected type. Without a written `E`
-(`new Promise((resolve, reject) => …)`, `new Promise<T>(…)`), the promise rejects with what
-`reject` is called with, as in TypeScript; `new Promise((resolve) => …)` takes no `reject`.
+`new Promise<T>((resolve, reject) => …)` runs the executor at once and wraps callback APIs. `T`
+comes from the type argument or from the expected type.
 
 - `resolve` and `reject` are owned handles to the promise's settle-once slot on the heap, not
   closures from a caller: the executor may store them (also in a variable of a function type,
@@ -1229,14 +1170,16 @@ first depends on the scheduling).
 - The executor must be an arrow-function literal (``the executor of `new Promise` must be an arrow function``); it runs at once and is released before the promise waits.
 - A promise whose `resolve` and `reject` are all dropped without settling never settles, like
   in JS (it can lose a `Promise.race`). Awaiting it waits until nothing else can happen, when
-  the program ends, as Node's does ([Promises](#promises)).
+  the program ends, as Node's does ([Promises](#promises)). When nobody holds such a promise any
+  more, it is freed with what its function held, as Node collects it: `[Symbol.dispose]()` runs,
+  and `finally` blocks don't.
 
 ```ts
 import { setTimeout } from "velt/time";
 
 class Failed extends Error {}
 
-function after(ms: i64, ok: bool): Promise<string, Failed> {
+function after(ms: i64, ok: bool): Promise<string> {
   return new Promise((resolve, reject) => {
     setTimeout(async () => {
       if (ok) {
@@ -1253,11 +1196,9 @@ console.log(await after(10, true)); // fine after 10 ms
 
 ## `Promise.withResolvers`
 
-`Promise.withResolvers<T, E>()` (ES2024) returns a `PromiseWithResolvers<T, E>`:
-`{ promise: Promise<T, E>; resolve: (value: T) => void; reject: (reason: E) => void }`, a
-pending promise and the functions that settle it, without an executor. `T` and `E` come from
-the type arguments or from the expected type; without a written `E`
-(`Promise.withResolvers<T>()`), the promise rejects with what `reject` is called with.
+`Promise.withResolvers<T>()` (ES2024) returns a `PromiseWithResolvers<T>`:
+`{ promise: Promise<T>; resolve: (value: T) => void; reject: (reason) => void }`, a pending promise
+and the functions that settle it, without an executor.
 
 - `resolve` and `reject` work like a `new Promise` executor's: store them, move them into a
   spawned task, or send them over a [channel](/docs/std/sync/channel/) and call them there; the

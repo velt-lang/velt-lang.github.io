@@ -95,7 +95,7 @@ lengths).
 matchers, which are methods (the generic ones) and `extend` blocks (those for arrays, strings,
 `Comparable` types, functions and promises). `check(pass, message, notMessage?)` throws the
 `AssertionError` of a failed matcher; custom matchers call it too. `.resolves` and `.rejects`
-return a `Resolves<V, E>` or `Rejects<V, E>`, whose matchers are `async`; their `settled()` is
+return a `Resolves<V>` or `Rejects<V>`, whose matchers are `async`; their `settled()` is
 the `Expect` of the value or the error, for a custom matcher that awaits.
 
 ```ts

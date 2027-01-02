@@ -26,7 +26,7 @@ order: 246
   and releases the handle; always call it). `code` must be one a peer may receive (RFC 6455 §7.4):
   1000–1003, 1007–1014 or 3000–4999; others throw `IoError` "EINVAL", send nothing and leave the
   connection open. `reason` is cut to 123 bytes at a character boundary. A `WebSocket` is an
-  `AsyncIterable<WsMessage, IoError>`: `for await (const m of ws)` receives messages until the peer
+  `AsyncIterable<WsMessage>`: `for await (const m of ws)` receives messages until the peer
   closes; leaving the loop early leaves the connection open.
 - `WsMessage { isBinary; text; data: u8[] }`.
 - Topics: `await ws.subscribe(topic)`, `ws.unsubscribe(topic)`; `publish(topic, text)` and

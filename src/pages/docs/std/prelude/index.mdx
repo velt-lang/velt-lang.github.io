@@ -215,8 +215,7 @@ code in the prelude: they read the string's bytes where it keeps them, sixteen a
 SIMD vectors, and are compiled into their caller.
 
 `write`, `set` and `copy` take their positions as `number`s, read as Node reads them, and an
-out-of-range position throws a catchable `RangeError` with Node's message (their error type
-includes `RangeError`), since such offsets usually come from outside the program; pass an
+out-of-range position throws a catchable `RangeError` with Node's message, since such offsets usually come from outside the program; pass an
 integer-typed position `as number`:
 
 - `set(src, offset = 0)` truncates a fraction and takes `NaN` as 0. When `src` doesn't fit, or
@@ -333,8 +332,8 @@ One difference from JavaScript's keys:
 | `update(k, (v) => { … }): bool` | modify the stored value in place; `false` when `k` is absent |
 | `getOrInsert(k, () => v)` | |
 | `getUtf8(bytes: u8[])`, `hasUtf8(bytes)`, `setUtf8(bytes, v)` (`Map<string, V>` only, Velt) | `get`, `has` and `set` of the key whose UTF-8 bytes are `bytes`, without making the string: a server finds the keys it reads from the network as they came. The same entries as with the bytes decoded (`utf8DecodeLossy`: an invalid sequence reads as U+FFFD); `setUtf8` makes the key string only for a new entry |
-| `keys()`, `values()`, `entries()`, `forEach((v, k) => …)` | in insertion order; the first three return arrays (JS: iterators). `forEach` is live, as in JS: it visits entries its callback adds and skips the ones it deletes |
-| `[Symbol.iterator](): Iterator<[K, V]>` | a map is an `Iterable<[K, V]>`; the iterator visits the entries as of the call (JS's is a live view) |
+| `keys()`, `values()`, `entries()`, `forEach((v, k) => …)` | in insertion order; the first three return iterators, as in JS: for an array, write `[...m.values()]`. `forEach` is live, as in JS: it visits entries its callback adds and skips the ones it deletes |
+| `[Symbol.iterator](): Iterator<[K, V]>` | a map is an `Iterable<[K, V]>`; the iterator is a live view, as in JS |
 | `for (const [k, v] of map)` | live, as in JS: so is `for...of` over `map.keys()`, `map.values()` and `map.entries()` when `map` is a variable, `this`, a field, a getter, an array element or a call result (`ms[0]`, `obj.m`, `get()!`; a map expression with an optional chain, a spread or a function expression iterates the array of entries as of the loop's start). The loop walks the map object `map` named when it started, so assigning another map to `map` in the body does not change what it visits, as in JS |
 
 A callback of `forEach`, `upsert`, `update` or `getOrInsert` may change the map through another
@@ -484,21 +483,21 @@ The iteration protocol behind `for...of` and `for await` ([Control flow](/docs/r
 
 | Declaration | Notes |
 |---|---|
-| `type IteratorResult<T> = { value: T; done: false } \| { done: true }` | narrows on `r.done`; a done result has no `value` (unnarrowed, `r.value` is `T \| undefined`, `undefined` when done) |
-| `interface Iterator<T, E = never>` | `next(): IteratorResult<T> throws E`; `return(): IteratorResult<T>` (default: returns `{ done: true }`) runs when a loop leaves early |
-| `interface Iterable<T, E = never>` | `[Symbol.iterator](): Iterator<T, E>`; what `for...of` iterates |
-| `class Generator<T, E = never, N = never>` | what calling a [generator](/docs/reference/functions/#generators) (`function*`) creates: `implements Iterator<T, E>, Iterable<T, E>` (`[Symbol.iterator]()` returns itself); `next(value)` (with `N`, TypeScript's `TNext`, given) resumes the paused `yield` with `value`; `throw(e: any)` throws `e` at the paused `yield`; `return()` (which returns `{ done: true }`) and `[Symbol.dispose]()` close it. Only generator calls create one (`new Generator` is an error) |
-| `interface AsyncIterator<T, E = never>` | `next(): Promise<IteratorResult<T>, E>`; `async return(): Promise<IteratorResult<T>>` (default: resolves to `{ done: true }`) |
-| `interface AsyncIterable<T, E = never>` | `[Symbol.asyncIterator](): AsyncIterator<T, E>`; what [`for await`](/docs/reference/control-flow/#for-await) iterates |
-| `class AsyncGenerator<T, E = never>` | what calling an [async generator](/docs/reference/functions/#async-generators) (`async function*`) creates: `implements AsyncIterator<T, E>, AsyncIterable<T, E>`; `return()` and `[Symbol.asyncDispose]()` close it (awaiting its cleanup), `[Symbol.dispose]()` closes it without awaiting. Overlapping `next()` / `return()` calls are queued and served in call order, like JS. Only async generator calls create one |
-| `interface IterableIterator<T, E = never>`, `interface IteratorObject<T, E = never>` | TS's iterators that are also iterable: `extends Iterator<T, E>, Iterable<T, E>` (`[Symbol.iterator]()` returns the iterator itself, as an `Iterator<T, E>`). `Generator` implements both; a value of either converts to an `Iterable<T, E>` |
-| `interface AsyncIterableIterator<T, E = never>` | `extends AsyncIterator<T, E>, AsyncIterable<T, E>`; `AsyncGenerator` implements it, and a value converts to an `AsyncIterable<T, E>` |
-| `[Symbol.iterator](): Iterator<T>` on `T[]`, `string` (`Iterator<string>`), `Map<K, V>` (`Iterator<[K, V]>`) | makes them `Iterable`: they convert to `Iterable<T>` values and satisfy `Iterable<T>` bounds. An array's iterator is a live view (JS's: it reads the length at each step); a string's yields characters (code points); a map's iterates the entries as of the call (`entries()`) |
+| `type IteratorResult<T> = { value: T; done: false } \| { value?: undefined; done: true }` | narrows on `r.done`; unnarrowed, `r.value` is `T \| undefined` |
+| `interface Iterator<T>` | `next(): IteratorResult<T>`; `return(): IteratorResult<T>` (default: returns `{ done: true }`) runs when a loop leaves early |
+| `interface Iterable<T>` | `[Symbol.iterator](): Iterator<T>`; what `for...of` iterates |
+| `class Generator<T, TReturn = any, N = never>` | what calling a [generator](/docs/reference/functions/#generators) (`function*`) creates: `implements Iterator<T>, Iterable<T>` (`[Symbol.iterator]()` returns itself); `next(value)` (with `N`, TypeScript's `TNext`, given) resumes the paused `yield` with `value`; `throw(e: any)` throws `e` at the paused `yield`; `return()` (which returns `{ done: true }`) and `[Symbol.dispose]()` close it. Only generator calls create one (`new Generator` is an error) |
+| `interface AsyncIterator<T>` | `next(): Promise<IteratorResult<T>>`; `async return(): Promise<IteratorResult<T>>` (default: resolves to `{ done: true }`) |
+| `interface AsyncIterable<T>` | `[Symbol.asyncIterator](): AsyncIterator<T>`; what [`for await`](/docs/reference/control-flow/#for-await) iterates |
+| `class AsyncGenerator<T>` | what calling an [async generator](/docs/reference/functions/#async-generators) (`async function*`) creates: `implements AsyncIterator<T>, AsyncIterable<T>`; `return()` and `[Symbol.asyncDispose]()` close it (awaiting its cleanup), `[Symbol.dispose]()` closes it without awaiting. Overlapping `next()` / `return()` calls are queued and served in call order, like JS. Only async generator calls create one |
+| `interface IterableIterator<T>`, `interface IteratorObject<T>` | TS's iterators that are also iterable: `extends Iterator<T>, Iterable<T>` (`[Symbol.iterator]()` returns the iterator itself, as an `Iterator<T>`). `Generator` implements both; a value of either converts to an `Iterable<T>` |
+| `interface AsyncIterableIterator<T>` | `extends AsyncIterator<T>, AsyncIterable<T>`; `AsyncGenerator` implements it, and a value converts to an `AsyncIterable<T>` |
+| `[Symbol.iterator](): Iterator<T>` on `T[]`, `string` (`Iterator<string>`), `Map<K, V>` (`Iterator<[K, V]>`) | makes them `Iterable`: they convert to `Iterable<T>` values and satisfy `Iterable<T>` bounds. An array's iterator is a live view (JS's: it reads the length at each step); a string's yields characters (code points); a map's is a live view |
 | `class ArrayIterator<T>`, `class StringIterator` | the iterators of arrays and strings (TS's names): `implements IterableIterator<T>, IteratorObject<T>` |
 
-An `extend` block defining `[Symbol.iterator](): Iterator<T, E>` (or
-`[Symbol.asyncIterator](): AsyncIterator<T, E>`) makes its type an `Iterable<T, E>` (or
-`AsyncIterable<T, E>`) the way the prelude does for arrays and strings, as `compareTo` makes it
+An `extend` block defining `[Symbol.iterator](): Iterator<T>` (or
+`[Symbol.asyncIterator](): AsyncIterator<T>`) makes its type an `Iterable<T>` (or
+`AsyncIterable<T>`) the way the prelude does for arrays and strings, as `compareTo` makes it
 `Comparable`.
 
 ## JSON
@@ -594,8 +593,8 @@ console.log(start.toISOString(), end.getUTCMonth(), start < end); // 2024-01-31T
 
 `sleep(ms)`, `yieldNow()`, `spawn(p, options?)` (options: `{ worker }`, see
 [velt/task](/docs/std/task/#task-placement)), `Promise.all`, `Promise.race`, `Promise.allSettled`
-(with `PromiseSettledResult<T, E>`), `Promise.any`, `Promise.withResolvers` (with
-`PromiseWithResolvers<T, E>`), `Promise.resolve`, `Promise.reject`, the promise methods
+(with `PromiseSettledResult<T>`), `Promise.any`, `Promise.withResolvers` (with
+`PromiseWithResolvers<T>`), `Promise.resolve`, `Promise.reject`, the promise methods
 `then`, `catch` and `finally` with `queueMicrotask(f)`
 ([Async](/docs/reference/async/#then-catch-and-finally)), `shared(x)`, `Mutex<T>`, `RwLock<T>`,
 `Atomic<T>` (lock-free numbers and flags) and `ThreadLocal<T>` ([velt/sync](/docs/std/sync/)),
