@@ -30,7 +30,10 @@ if (doc.schemaVersion !== 1) {
 // `velt doc` lists every file of std. A program imports only the modules (a folder's index.velt,
 // outside lang/); the other files stay when one of those hands on what they declare, since its page
 // shows the declaration.
-const isModule = (m) => /(^|\/)index\.velt$/.test(m.file) && !m.module.startsWith('std/lang/');
+// Globals with a page of their own (GUIDE_SLUG in src/lib/std-api.ts) are in lang/ too.
+const globals = ['std/lang/symbol', 'std/lang/typed_array'];
+const isModule = (m) =>
+    /(^|\/)index\.velt$/.test(m.file) && (!m.module.startsWith('std/lang/') || globals.includes(m.module));
 const kept = new Set(doc.modules.filter(isModule).map((m) => m.module));
 for (const m of doc.modules.filter(isModule)) {
     for (const e of m.exports) {

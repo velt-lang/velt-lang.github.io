@@ -141,8 +141,8 @@ way, and keeps serving.
 **What a caught panic leaves behind.** What the interrupted code held is cleaned up: each
 `[Symbol.dispose]()` runs, memory is freed, and a `Mutex` or `RwLock` it had locked is free again. Two
 things are not as after a `throw`: `finally` blocks don't run, and an object it was changing keeps the
-change half made. That is the same on Linux, macOS and Windows on x64. On WebAssembly, on Windows on
-arm64 and under `velt dev` (without `--exe`), a panic always ends the program.
+change half made. That is the same on Linux, macOS and Windows on x64. On WebAssembly and on Windows on
+arm64, a panic always ends the program.
 
 ```ts
 import { catchPanic, PanicError } from "velt/task";
