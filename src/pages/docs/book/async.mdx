@@ -11,7 +11,7 @@ navTitle: "Async and tasks"
 
 Velt's `async`/`await` behaves like JavaScript's: promises start when you create them, and
 output order matches Node. Underneath, async functions compile to state machines running on a
-multi-threaded tokio runtime, so a directly awaited call costs no allocation, and `spawn` puts
+multi-threaded scheduler, so a directly awaited call costs no allocation, and `spawn` puts
 work on other cores. This guide covers the patterns; the exact rules are in
 [the Reference](/docs/reference/async/).
 
