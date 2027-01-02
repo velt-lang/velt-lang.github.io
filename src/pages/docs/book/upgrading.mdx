@@ -138,14 +138,17 @@ The rules are in [Error handling](/docs/book/errors/).
 
 ## What the compiler now refuses
 
-**A struct doesn't change.** Replace it as a whole, or make it a `class` if it has to change in
-place. The form `Vec2 { x: 1, y: 2 }` is gone: write the literal where the type is known.
+Each message names the place and what to write. The examples show the new form; the old one is in the
+comment beside it.
+
+**A struct doesn't change**, and the form `Vec2 { x: 1, y: 2 }` is gone. Write the literal where the
+type is known, and replace the value as a whole. Make the type a `class` if it has to change in place.
 
 ```ts
 struct Vec2 { x: number; y: number }
 
-let v: Vec2 = { x: 1, y: 2 };
-v = { ...v, x: 5 };
+let v: Vec2 = { x: 1, y: 2 }; // was: let v = Vec2 { x: 1, y: 2 };
+v = { ...v, x: 5 };           // was: v.x = 5;
 console.log(v.x, v.y); // 5 2
 ```
 
@@ -153,7 +156,7 @@ console.log(v.x, v.y); // 5 2
 `readonly` in the function that only reads, or copy the array:
 
 ```ts
-function total(xs: readonly number[]): number {
+function total(xs: readonly number[]): number { // was: xs: number[]
   return xs.reduce((a, b) => a + b, 0);
 }
 
@@ -162,56 +165,169 @@ const sorted = [...fixed].sort((a, b) => a - b);
 console.log(total(fixed), sorted); // 6 [ 1, 2, 3 ]
 ```
 
-**`keys()`, `values()` and `entries()` of a `Map` or `Set` are iterators**, as in JavaScript.
-Spread them for an array:
+**`keys()`, `values()` and `entries()` of a `Map` or `Set` are iterators**, as in JavaScript: no
+`length`, no `sort`, no index. Spread them for an array.
 
 ```ts
 const stock = new Map([["tea", 2], ["milk", 1]]);
-console.log([...stock.entries()].sort((a, b) => a[1] - b[1])); // [ [ 'milk', 1 ], [ 'tea', 2 ] ]
+const rows = [...stock.entries()]; // was: const rows = stock.entries();
+console.log(rows.sort((a, b) => a[1] - b[1])); // [ [ 'milk', 1 ], [ 'tea', 2 ] ]
 ```
 
-**A task works on its own copy.** A change to it that the program would read afterwards is an
-error. Share the value, or return the result from the task:
+**A constructor can't read a field it hasn't assigned yet**, as in `tsc`:
 
 ```ts
-const hits = shared(new Mutex({ count: 0 }));
+class Cart {
+  count: number;
+  items: string[];
+
+  constructor(items: string[]) {
+    this.items = items;
+    this.count = this.items.length; // was above the line before it
+  }
+}
+
+console.log(new Cart(["tea"]).count); // 1
+```
+
+**`protected` is checked.** A `protected` member or constructor parameter can be used only in the class
+and its subclasses. In 0.6 `constructor(protected id: number)` made a public field.
+
+**A spread doesn't lose a field without a word.** When an object is made by spreading one with more
+fields than the type has, and the program prints, lists or serializes it, the lost field is an error.
+Declare it as optional, or take it out first:
+
+```ts
+type Point = { x: number };
+
+function moved(from: { x: number; note: string }): Point {
+  const { note, ...point } = from; // was: return { ...from, x: 3 };
+  return { ...point, x: 3 };
+}
+
+console.log(moved({ x: 1, note: "start" })); // { x: 3 }
+```
+
+**A task works on its own copy.** A change that the other side would miss is an error, in both
+directions: one the task makes to something the program reads afterwards, and one the program makes
+after the `spawn` to something the task still reads. Return the result from the task, or share the
+value:
+
+```ts
+const hits = shared(new Mutex({ count: 0 })); // was: const hits = { count: 0 };
 const jobs: Promise<void>[] = [];
 for (const n of [1, 2, 3]) {
   jobs.push(spawn(async () => {
-    hits.with((h) => { h.count += n; });
+    hits.with((h) => { h.count += n; }); // was: hits.count += n;
   }));
 }
 await Promise.all(jobs);
 console.log(hits.with((h) => h.count)); // 6
 ```
 
+Where the compiler can't see it, as when the closure lies inside an object, the program stops at the
+`spawn` with a message that names the variable. In 0.6 the change was lost.
+[Tasks and shared state](/docs/book/workers/) has the whole picture.
+
+**An `RwLock`'s `read` can't change the value**, also not a `Record` in it. Use `write`.
+
 **`declare system function` is gone.** A C function is declared with `declare c("…")`, in a
 package the program lists in `allowNative`; a package in a local directory will do
 ([Packages with native code](/docs/book/native-packages/)).
 
-**In a package with native code,** `OutPtr<T>` is `Out<Ptr<T> | null>`, started with `null`. A Rust crate
-exports plain C functions, which the package declares with `declare c` too: `native: { path: … }` and
-`declare function` are gone ([Rust crates](/docs/book/native-packages/#rust-crates)).
+**In a package with native code:**
+
+- `OutPtr<T>` is `Out<Ptr<T> | null>`, started with `null`.
+- A Rust crate exports plain C functions, which the package declares with `declare c` too:
+  `native: { path: … }` and `declare function` are gone
+  ([Rust crates](/docs/book/native-packages/#rust-crates)).
+- A closure given to C that changes a captured variable is an error, also in a program that uses the
+  package: the change was lost. Run `velt check` in the package; where it passes, its users are not hit.
+
+**`velt/db` is gone.** Each database package reads its own rows; `velt/cloudflare` has a `RowError` of
+its own.
 
 ## Same program, different result
 
-These build as before and behave differently. Most of them now do what Node does.
+These build as before and behave differently. Unless it says otherwise, 0.7 does what Node does.
+
+### Errors and exit codes
 
 | Code | 0.6 | 0.7 |
 |---|---|---|
 | a member of a missing value through `any`, a cast that fails | ends the program, exit code 101 | throws a `TypeError` that a `catch` takes; uncaught, exit code 1 |
-| `JSON.stringify(map)` | the map's entries | `{}`, as in Node. For the entries, write `Object.fromEntries(map)` |
+| `"x".repeat(-1)`, `n.toFixed(200)`, `toISOString()` of an invalid date, in a function whose caller has the `try` | ends the program, exit code 101 | throws a `RangeError` that the caller's `catch` takes; uncaught, exit code 1 |
+| `m.get("k")!.size` for a missing key, directly in a `try` | ends the program | a `TypeError` that the `catch` takes |
+| `new TextDecoder("nope")` | an `EncodingError` | a `RangeError`; bytes it can't decode are a `TypeError` |
+| `controller.signal.reason` | a text | a `DOMException` named `AbortError` or `TimeoutError`, and `undefined` before the abort |
+| `new AggregateError("failed")` | takes the message | takes the errors first: `new AggregateError(errors, "failed")` |
+| `JSON.stringify(new Error("boom"))` | `{"message":"boom"}` | `{}` |
+
+### Objects
+
+| Code | 0.6 | 0.7 |
+|---|---|---|
+| `{ using g = f; }` while `f` goes on | `f` is disposed when its last holder lets go | `f` is disposed at the end of the block, and every holder sees it. To use it afterwards, write `const g = f` |
+| `a === b` for two structs with the same content | `false` | `true`; `indexOf`, `includes` and keys go by the content too. That is Velt's own |
+| `deepEqual(a, b)` and `assertEq` of two instances of a class, two `Set`s or two `Date`s with the same content | `false` | `true` |
+| `deepEqual(0, -0)` | `true` | `false` |
+| `(o as unknown as { tag?: string }).tag = "a"` | lost | stays on the object |
+| `(o as unknown as Record<string, number>)["b"] = 2` | goes to a copy | goes to the object |
+| a class that inherits `hi()`, and an interface with a default `hi()` | the interface's runs | the inherited one runs |
+| `{ b: 2, a: 1 }` given to a `{ a: number; b: number }`, or read by `JSON.parse<T>`, then printed or written as JSON | `a` first, as the type writes them | `b` first, as the literal or the text writes them |
+| `const it = map.entries(); map.set(…)` | the loop over `it` misses the new entry | the loop sees it |
+| `typeof` an enum's value | `"object"` | `"number"` or `"string"` |
+| `switch (typeof x)` for `x` that is `undefined` | takes `case "object"` | takes `case "undefined"` |
+
+### JSON without a type
+
+| Code | 0.6 | 0.7 |
+|---|---|---|
+| `JSON.stringify(map)` | the map's entries | `{}`. For the entries, write `Object.fromEntries(map)` |
 | `v.get("k")` of a `JsonValue` that holds `null` | not equal to `null` | equal to `null`, so `v.get("k") ?? d` gives `d`. `v.has("k")` tells a `null` from a missing member |
-| `url.searchParams.set(…)` | changes a copy | changes `url.href` |
-| `if (xs[9])` past the end of an array | ends the program | goes on with `undefined` |
-| `console.log(new Error("boom"))` | `Error { message: 'boom' }` | `Error: boom` |
-| `new Date("Mon Nov 6 08:49:37 1994")` | UTC | local time, as the text names no zone |
-| a field added through a cast | lost | stays on the object |
-| `xs.length as u8` with 300 elements | `44` | `255`: the cast stops at the largest value |
+| `if (v.get("n"))` where the member is `0`, `""` or `false` | goes in | doesn't go in |
+| `if (!v.get("k")?.isNull())` where the member is `null` | doesn't go in | goes in: `?.` skips a `null`. The compiler warns; write `v.get("k") !== null` |
+| `` `${v}` `` | the JSON, as `console.log(v)` prints it | `[object Object]`. Write `JSON.stringify(v)` |
+| `typeof v.get("n")` | `"object"` | the type of what it holds, such as `"number"` |
+
+### Text, arrays and numbers
+
+| Code | 0.6 | 0.7 |
+|---|---|---|
+| `if (xs[9])`, `xs[9] \|\| d`, `xs[9]?.name` past the end of an array | ends the program | goes on with `undefined`. A plain `xs[9].name` still ends it, which is Velt's own |
+| `s[9]` past the end of a text | `""` | `undefined`; `s.charAt(9)` is still `""` |
+| `xs.splice(1, undefined)` | removes everything from 1 on | removes nothing |
+| `xs.map((...a) => a.length)` | 2 for each element | 3: the array is passed too |
+| `match[2]` for a group that took no part | `""` | `undefined` |
+| `const [a, b] = v` of an `any` that holds a `Set` | `undefined` twice | the set's first two values |
+| `xs.length as u8` with 300 elements | 44 | 255: a cast of a number stops at the largest value. That is Velt's own, and so are the next three |
+| `const b: u8 = v` of an `any` that holds 300 | 255 | 44: a number out of an `any` is cut to the type |
+| `xs.indexOf(x) as u32` when nothing is found | 4294967295 | 0 |
 | `Math.sqrt(x)` of an `f32` | an `f64` | an `f32`. Write `Math.sqrt(x as number)` for the full precision |
+| `bytes.toString()` of a `u8[]` | `"104,105"` | `"hi"`: the text. `bytes.join()` gives the numbers |
+| `new Date("Mon Nov 6 08:49:37 1994")` | UTC | local time, as the text names no zone |
+
+### What is printed
+
+| Code | 0.6 | 0.7 |
+|---|---|---|
+| `console.log(new Error("boom"))` | `Error { message: 'boom' }` | `Error: boom` |
+| `console.log(map.keys())` | `[ 'tea' ]` | `[Map Iterator] { 'tea' }` |
+| `console.log(gen.next())` at the end | `{ done: true }` | `{ value: undefined, done: true }` |
+| `console.log({ [Symbol("k")]: 1 })` | `{ [Symbol(k)]: 1 }` | `{ Symbol(k): 1 }`, as Node 26 prints it |
+
+### Timers, servers and the network
+
+| Code | 0.6 | 0.7 |
+|---|---|---|
+| `await sleep(0)` | goes on at once | waits 1 ms, as `setTimeout(f, 0)` does. To let other tasks run, write `await yieldNow()` |
+| `url.searchParams.set(…)` | changes a copy | changes `url.href` |
 | `fetch` with `HTTPS_PROXY` set | connects directly | uses the proxy. `NO_PROXY=*` turns that off |
 | `startTls` | needs `verify: false` and checks nothing | checks the server's certificate. Take `verify: false` out, and give `serverName` |
+| `ws.receive()` after the connection broke | throws an `IoError` | gives `null`, and `for await` ends; `ws.closeCode` says why. A `send` then does nothing |
 | an HTTP server without `tls`, asked in HTTP/2 | answers | answers 400. Add `http2: true` if a proxy in front of it speaks HTTP/2 |
+| a quiet WebSocket on the HTTP server | stays open | gets a ping after 30 seconds, and is closed after 2 minutes without an answer (`webSocketPingInterval`, `webSocketIdleTimeout`) |
+| threads in a container with a CPU limit | one for each core of the machine | one for each core the limit allows |
 | `velt test --filter x` where nothing matches | exit code 0 | exit code 5, or 0 with `--pass-with-no-tests` |
 
 ## Settings with new names

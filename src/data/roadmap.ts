@@ -93,11 +93,6 @@ export const ROADMAP: RoadmapItem[] = [
         area: 'language', status: 'planned', href: '/docs/reference/modules/',
     },
     {
-        title: '`JSON.parse` into `any`',
-        detail: 'Parse JSON of unknown shape into `any`, then convert it to an interface type when you know what it is.',
-        area: 'language', status: 'planned', href: '/docs/reference/types/',
-    },
-    {
         title: 'Disposable network handles',
         detail: 'Sockets and listeners in `velt/net` become classes you can hold with `using`, so they close at the end of a block.',
         area: 'std', status: 'planned', href: '/docs/std/net/',
@@ -109,11 +104,6 @@ export const ROADMAP: RoadmapItem[] = [
     },
 
     // Gaps: known, not designed yet.
-    {
-        title: 'A public package registry',
-        detail: 'Today packages come from git, a path, or a registry you run yourself (`velt registry serve`).',
-        area: 'packages', status: 'gap', href: '/docs/tooling/packages/',
-    },
     {
         title: 'Windows on Arm',
         detail: 'Executables for Windows arm64 are built but haven’t been run on the hardware yet.',
@@ -131,6 +121,31 @@ export const ROADMAP: RoadmapItem[] = [
     },
 
     // Shipped (newest first).
+    {
+        title: 'Every error is an `Error`',
+        detail: '`catch (e)` gives an `Error`, `instanceof` tells them apart, and a cast that fails or a missing member is an error a `catch` takes.',
+        area: 'language', status: 'shipped', since: '0.7.0', href: '/docs/book/errors/',
+    },
+    {
+        title: '`any` as in JavaScript',
+        detail: '`JSON.parse(text)` gives an `any`, and members, calls, loops and operators on one do what Node does. A value is checked where it enters typed code.',
+        area: 'language', status: 'shipped', since: '0.7.0', href: '/docs/reference/types/#any-and-unknown',
+    },
+    {
+        title: 'A public package registry',
+        detail: '`velt add` and `velt publish` use registry.veltpm.com, and a project can name a registry of its own.',
+        area: 'packages', status: 'shipped', since: '0.7.0', href: '/docs/tooling/packages/',
+    },
+    {
+        title: 'Reference cycles are freed',
+        detail: 'A small collector in each task frees objects that refer to each other, and `weak` fields let go at once.',
+        area: 'language', status: 'shipped', since: '0.7.0', href: '/docs/reference/memory/#reference-cycles',
+    },
+    {
+        title: '`velt dev` keeps the state',
+        detail: 'A saved function is in the running program at once, and module variables, connections and caches stay.',
+        area: 'tooling', status: 'shipped', since: '0.7.0', href: '/docs/book/hot-reload/',
+    },
     {
         title: 'Any C library through `declare c`',
         detail: 'Declare C functions, constants and structs and call them from `unsafe` code, checked against the C headers. `sqlite` uses it; `allowNative` decides which packages may.',

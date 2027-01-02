@@ -89,8 +89,7 @@ body. Any other default also applies to a passed `undefined`, tested where it is
 <Callout kind="warn" title="Not supported yet">
 
 Each with an error saying why: a default that uses earlier parameters, `this` or closures on a
-parameter without a written type (an arrow's `(p: number, q = p * 2)`) or whose type includes
-`null`, also as a later non-constant default that would have to run after one the function
+parameter whose type includes `null`, also as a later non-constant default that would have to run after one the function
 applies (`r = f()` after `q: number = p * 2`); one using a name a destructured parameter binds;
 and one in a generator, whose defaults are evaluated where it is called. For those, take
 `q?: number` and write `const r = q ?? p * 2;` in the body.
@@ -122,13 +121,19 @@ const join = function (sep: string, ...parts: readonly string[]) {
 console.log(total(1, 2, 3), join("-", "a", "b")); // 6 a-b
 ```
 
-<Callout kind="warn" title="Not supported yet">
+A rest parameter may be typed by a type parameter, which stands for the tuple of the arguments:
 
-A rest parameter typed by a type parameter (`...args: A` with `A extends unknown[]`, which
-TypeScript infers as the tuple of the argument types); a rest parameter on a method of an
-object literal implementing an interface, or on an interface method.
+```ts
+function logged<A extends unknown[], R>(f: (...args: A) => R): (...args: A) => R {
+  return (...args) => {
+    console.log("called with", args.length);
+    return f(...args);
+  };
+}
 
-</Callout>
+const add = logged((a: number, b: number) => a + b);
+console.log(add(1, 2)); // called with 2, then 3
+```
 
 ### Spread into fixed parameters
 
@@ -364,8 +369,7 @@ returns that method's type, and its `return`s are checked against it. Arrow func
 the same rules when no function type is expected; where one is, its result type applies.
 Generic arrow functions (`const id = <T>(x: T) => x`) follow them too.
 
-A `return;` next to `return value;` is not supported yet (TypeScript returns `undefined` there):
-write `return undefined;` and give the function a `T | undefined` type.
+A `return;` next to `return value;` gives `undefined`, and the inferred type is `T | undefined`.
 
 A function may use itself (or other functions whose return types are being inferred) anywhere
 outside its `return` expressions, as in TypeScript: `count` below returns `i64`. Only when its
@@ -504,9 +508,8 @@ In the body, a value of a type parameter bounded by an array or primitive type r
 bound's fields and elements (`xs.length` and `xs[0]` on a `T extends number[]`), through the
 value as an `any`, converted to the bound's type. A value of a type parameter bounded by a
 class has the class's members (`x.size` on a `T extends Map<K, V>`, `e.message` on an
-`E extends Error`; [Generics](/docs/reference/classes/#generics)). Not yet: its methods
-(`s.toUpperCase()` on a `T extends string`), `Object.keys(o)` on a `T extends Record<string, V>` (take the bound's
-type as the parameter's where the body needs them), and more than one such bound for a
+`E extends Error`; [Generics](/docs/reference/classes/#generics)). A `T extends string` has a text's methods, and
+`Object.keys(o)` works on a `T extends Record<string, V>`. Not yet: more than one such bound for a
 parameter (`T extends A & B` with both no interfaces).
 
 A type parameter may have a **default** (`<T = string>`), as in TypeScript: a type parameter
@@ -937,8 +940,7 @@ console.log(id, twice(1), await later(1)); // aa-ba [ 1, 1 ] 2
   `this` and is no parameter. `this: void` says the function doesn't use `this`. An arrow cannot
   have one (TS2730). `velt fmt` does not keep it yet, so it leaves a file with one as written
   and reports it. See [`this` parameters](#this-parameters) for function declarations.
-- The name of a named expression inside its own body (recursion) is not supported yet: declare
-  the function with `function name(…) { … }`.
+- A named expression may call itself by its name: `const f = function fac(n: number): number { … fac(n - 1) … }`.
 
 ## Arrow functions and function types
 
@@ -1182,10 +1184,8 @@ In type-level code, `F extends (...args: any[]) => any` holds for every function
 A default on a parameter of an arrow that names the rest arguments one by one; an arrow's own
 rest parameter after more fixed parameters than the function type has (`(p, q, ...xs) => …` for
 `(p: string, ...xs: number[]) => R`); calling a union of function types where one has a rest
-parameter; `Parameters` of a function type with fixed parameters before its rest parameter,
-which would be a variadic tuple type (`[e: string, ...xs: number[]]`); and a generic function
-whose rest parameter is typed by its type parameter
-(`wrap<A extends unknown[], R>(f: (...args: A) => R)`).
+parameter; and `Parameters` of a function type with fixed parameters before its rest parameter,
+which would be a variadic tuple type (`[e: string, ...xs: number[]]`).
 
 </Callout>
 
@@ -1401,8 +1401,7 @@ function values, can't be printed.
 
 A function of fixed types adapted to a generic type (TypeScript accepts
 `(event: string) => void` as a `<K extends string>(event: K) => void`), overloaded generic call
-signatures (an interface with several), rest parameters typed by a type parameter or a
-conditional tuple type (`...args: A`), generic construct signatures, and `this` in a generic
+signatures (an interface with several), rest parameters typed by a conditional tuple type, generic construct signatures, and `this` in a generic
 method of an object literal that implements an interface.
 
 </Callout>
@@ -1541,7 +1540,7 @@ function's properties fill the interface's members.
 
 <Callout kind="warn" title="Not supported yet">
 
-Through `any`, a function's own `name` and `length`, and `call`, `apply` and `bind` (a
+Through `any`, `call`, `apply` and `bind` of a function without a `this: any` parameter (a
 `TypeError`); several call signatures next to members (overloads); and
 `Object.defineProperty` onto a function.
 

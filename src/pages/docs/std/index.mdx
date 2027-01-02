@@ -61,13 +61,9 @@ the sources; the [API pages](/docs/api/) here are generated the same way.
   closed`). An error that escapes the program prints `Uncaught <Class>: <message> at
   <file>:<line>:<col>`, naming the error's actual class and, for an error thrown inside the
   standard library, the line of your code that called it.
-- **Out-of-range arguments**: a mistake in the program (an index past an array's end, a digit
-  count `toFixed` does not take, `repeat` with a negative count) panics, as an index out of
-  bounds does. Positions that usually come from outside the program, such as offsets into a
-  byte buffer read from a file or the network, throw a catchable `RangeError` where Node throws
-  one, with Node's message, so a server can answer the request that sent them: `u8[]`'s
-  `write`, `set` and `copy`, a typed array's `set` and `DataView`'s accessors. Such a method's
-  error type includes `RangeError`.
+- **Out-of-range arguments** (`"x".repeat(-1)`, a digit count `toFixed` does not take, an offset
+  outside a typed array) throw a `RangeError` with Node's message, which a `catch` takes. An index past
+  an array's end is a panic.
 - **I/O errors** are `IoError { code, message }` from [`velt/io`](/docs/std/io/). `code` is a
   Node-style name: `"ENOENT"`, `"EACCES"`, `"ECONNREFUSED"`, `"EOF"`, … A failed file-system
   call has Node's message: `ENOENT: no such file or directory, open 'data.txt'`.

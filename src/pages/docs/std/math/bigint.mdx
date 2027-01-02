@@ -51,7 +51,7 @@ console.log(big.addInt(1).toString(16), f.compareTo(big) > 0); // 10000000000000
   and `set(other)`. Use these in hot loops: they allocate only when the number grows.
 
 Division truncates toward zero and `rem` takes the dividend's sign, as in JavaScript. Dividing by
-zero panics with a `RangeError`, where JavaScript throws one, and so does a negative shift count.
+zero throws a `RangeError`, as in JavaScript.
 
 ## Comparing and converting
 

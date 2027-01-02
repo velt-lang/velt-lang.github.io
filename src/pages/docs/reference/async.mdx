@@ -426,7 +426,7 @@ like any stored promise:
 - `p.then(f, g)`: `g(reason)` when `p` rejects. As in TypeScript, the new promise gives
   what either callback gives (`Promise<A | B>`; a `g` that returns nothing adds `undefined`,
   one that only throws, `(e) => { throw e; }`, adds nothing) and rejects with what either
-  throws. Two `async` callbacks give the same type (**Planned**: a union there too).
+  throws. Two `async` callbacks have to give the same type.
   `p.then(null, g)` and `p.then(undefined, g)` are `p.catch(g)`, and `p.then(f, null)` is
   `p.then(f)`, as in JS.
 - `p.catch(g)`: `g(reason)` when `p` rejects; a value passes through, so `g` gives the
@@ -434,8 +434,8 @@ like any stored promise:
   promise that never fulfills, `Promise.reject(e)`, the new promise gives what `g` gives), or
   nothing: `p.catch(() => {})` (or an `async` handler) is a
   `Promise<T | undefined>`, TypeScript's `Promise<T | void>`, which gives `p`'s value or
-  `undefined` once `g` handled a rejection (**Planned**: a `catch` that changes the value
-  type otherwise, `T | U`).
+  `undefined` once `g` handled a rejection. A `g` that gives another type makes it a
+  `Promise<T | U>`.
 - `p.finally(h)`: `h()` either way, then the value or the reason passes through.
 
 A callback that returns a promise is awaited (flattened): `p.then((id) => load(id))` is a

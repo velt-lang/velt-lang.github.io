@@ -88,7 +88,7 @@ the regex is a literal, or a `const` or `readonly` field initialized with one (o
 another regex (a parameter, a `let`), a replacer taking
 more than the match is a compile error; take the match only, or use the regex's `exec`. For
 `matchAll` and `replaceAll`, such a regex without `g` is a compile error, and another regex
-without it panics like JS's `TypeError`.
+without it is a compile error, or a panic where the compiler can't see the flags.
 
 ```ts
 console.log("banana".replace(/a/g, "o"), "a-b_c".split(/[-_]/)); // bonono [ 'a', 'b', 'c' ]

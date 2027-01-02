@@ -42,7 +42,7 @@ two), and a negative position counts from the end. `Buffer.byteLength(s)` is the
 | Method | Notes |
 |---|---|
 | `length` | code units |
-| `charAt(i = 0)`, `s[i]` | the code unit at `i` as a string, or `""` (JS: `s[i]` past the end is `undefined`) |
+| `charAt(i = 0)`, `s[i]` | the code unit at `i` as a string; past the end `charAt` gives `""` and `s[i]` `undefined`, as in JS |
 | `at(i): string \| undefined` | like `charAt`; a negative `i` counts from the end, `undefined` past the end |
 | `slice(start = 0, end?)`, `substring(start, end?)` | |
 | `indexOf(s, from = 0)`, `lastIndexOf(s, from?)`, `includes(s)` | `-1` when absent |
@@ -51,7 +51,7 @@ two), and a negative position counts from the end. `Buffer.byteLength(s)` is the
 | `trim()`, `trimStart()`, `trimEnd()` | |
 | `toUpperCase()`, `toLowerCase()` | |
 | `replace(from, to)`, `replaceAll(from, to)` | `from` is plain text, or a `RegExp` (as in `match`, `matchAll`, `search` and `split` with a regex: [`velt/text`](/docs/std/text/regex/#string-methods-with-a-regex)) |
-| `repeat(n)`, `padStart(n, fill = " ")`, `padEnd(n, fill = " ")` | `repeat` panics on a negative `n` (JS's RangeError); the pads fill up to `n` code units |
+| `repeat(n)`, `padStart(n, fill = " ")`, `padEnd(n, fill = " ")` | `repeat` of a negative `n` throws a `RangeError`; the pads fill up to `n` code units |
 | `charCodeAt(i = 0)` | the code unit at `i` (one half of a pair for an emoji); `-1` out of range (JS: `NaN`) |
 | `codePointAt(i = 0): number \| undefined` | the character at `i` when `i` is at the high half of a pair, otherwise the code unit there; `undefined` out of range, as in JS |
 | `localeCompare(t): i64` | -1, 0 or 1 in the CLDR root collation, like `new Intl.Collator("und").compare(s, t)` (`"a" < "A" < "b"`, `"e" < "é" < "f"`; Node's own `localeCompare` uses the host's locale). Exact for strings made of U+0020..U+024F, U+0370..U+04FF, U+1E00..U+1EFF, U+2000..U+206F and U+20A0..U+20CF (Latin with Vietnamese, Greek, Cyrillic, general punctuation, currency signs), except a few characters that stand for three or more (`¼`, `½`, `¾`, `ϗ`); approximate for everything else. No locale or options arguments |
@@ -64,7 +64,7 @@ half).
 Conversions: `String.fromCharCode(...codes)` (any number of code units, each taken modulo
 2^16 as in JS, with `NaN` and the infinities 0; a lone surrogate gives a lone surrogate, a
 surrogate pair its character), `String.fromCodePoint(...codePoints)` (one or two code units
-each; a code point that is not an integer from 0 to 0x10FFFF panics with JS's RangeError,
+each; a code point that is not an integer from 0 to 0x10FFFF throws JS's `RangeError`,
 `Invalid code point 1114112`),
 `parseInt(s, radix = 0)` and `parseFloat(s)` (both return `f64`, `NaN` on failure),
 `Number(s)`, and `String(x)`, which writes any printable value as `` `${x}` `` does
@@ -90,11 +90,11 @@ each; a code point that is not an integer from 0 to 0x10FFFF panics with JS's Ra
   ```
 
   A digit count is truncated as in JS (`toExponential(2.7)` is `toExponential(2)`); one out of
-  range (`toFixed` and `toExponential`: 0 to 100, `toPrecision`: 1 to 100) panics like JS's
+  range (`toFixed` and `toExponential`: 0 to 100, `toPrecision`: 1 to 100) throws JS's
   `RangeError`.
 - `x.toString(radix)` on any number writes it in base `radix` (2 to 36) with Node's digits,
   fractions and the sign included; `NaN` and ±Infinity print as themselves. The radix is
-  truncated as in JS, and one out of range panics like JS's `RangeError`. On an integer type
+  truncated as in JS, and one out of range throws JS's `RangeError`. On an integer type
   (`i64`, `u64`, …) the digits are exact over the whole range:
 
   ```ts
@@ -182,14 +182,14 @@ so elements pushed meanwhile are not visited. Elements removed meanwhile:
 | `find`, `findIndex`, `findLast`, `findLastIndex`, `some`, `every` | likewise |
 | `indexOf`, `lastIndexOf`, `includes` | compare with `==` (objects by identity, like JS's `===`), so `indexOf` never finds `NaN`; `includes` also finds the number `NaN`, as in JS (SameValueZero; tuples still compare part by part) |
 | `slice(start = 0, end?)`, `concat(other)` | |
-| `reverse()`, `fill(v, start?, end?)`, `sort()` | in place, returning nothing (JS returns the array: returning it would share it, which makes every array of its type reference counted). A member access chained on the call reads the changed array, as in JS: `xs.sort().join(",")`, `xs.reverse()[0]`, `s.split(",").sort().map(f)`. Such a chain changes the array, so it can't be an argument of a call that also reads the array (`console.log(xs.sort().join(), xs)` is an error, like any call that changes an argument another one reads): sort on its own line first. On a temporary array, which nothing else holds, the result is that array, as in JS: `const keys = Object.keys(r).sort()`, `return [...xs].sort(cmp)`. Any other use of the result on a variable, field or element (`return xs.sort()`, `const ys = xs.sort()`, `f(xs.sort())`) is an error: call the method on its own line and then use `xs`, or use `toSorted()` / `toReversed()` for a changed copy |
-| `toSorted(cmp?)`, `toReversed()`, `toSpliced(start, deleteCount?, ...items)`, `with(i, v)` | ES2023's copying forms: a new array, the receiver unchanged (the elements themselves are shared, as in JS); `toSorted()` without a comparator orders like `sort()`; `with` panics on an index out of range (JS's RangeError) |
+| `reverse()`, `fill(v, start?, end?)`, `copyWithin(target, start, end?)` | in place, returning the same array, as in JS |
+| `toSorted(cmp?)`, `toReversed()`, `toSpliced(start, deleteCount?, ...items)`, `with(i, v)` | ES2023's copying forms: a new array, the receiver unchanged (the elements themselves are shared, as in JS); `toSorted()` without a comparator orders like `sort()`; `with` throws a `RangeError` for an index out of range |
 | `splice(start, deleteCount?, ...items): T[]` | removes and returns `deleteCount` elements (the rest when omitted) and inserts `items` there |
 | `shift(): T \| undefined`, `unshift(...items): i64` | take the first element (`undefined` when empty) / insert `items` at the front and return the new length, like JS; both O(length), as in V8 for large arrays: a queue that takes from the front belongs in a `Deque` ([velt/collections](/docs/std/collections/deque/)) |
 | `swap(i, j)`, `rotateLeft(start, end)`, `rotateRight(start, end)` | not in JS: exchange two elements, or move the elements of `[start, end)` one place down (the first to the end) or up (the last to the front), in place; each element's bits move, nothing is copied or dropped. A RangeError panic for an index or range outside the array |
 | `prefetch(i)`, `reserve(n)` | not in JS: a hint that element `i` is read soon, so the CPU starts loading it (it changes nothing; an index past the end does nothing); room for `n` more elements without growing again |
 | `xss.swapIn(a, i, b, j)` | not in JS, on `T[][]`: exchanges `xss[a][i]` and `xss[b][j]`, also between two inner arrays, which `[x, y] = [y, x]` does by copying (and counting) both elements. For data kept in chunks |
-| `xs.length = n`, `truncate(n)` | drop the elements from `n` on, as in JS (`xs.length = 0` empties the array; `xs.length -= k` works too). `n` is a `number`: one that is not a whole number from 0 to 2^32 - 1 (negative, fractional, `NaN`) panics with `RangeError: Invalid array length`, the error JS throws. Setting a larger `length` panics too: JS would add empty slots, which Velt has no value for (push the elements, or build the array with `new Array<T>(n).fill(v)`); `truncate(n)` leaves the array unchanged instead |
+| `xs.length = n`, `truncate(n)` | drop the elements from `n` on, as in JS (`xs.length = 0` empties the array; `xs.length -= k` works too). `n` is a `number`: one that is not a whole number from 0 to 2^32 - 1 (negative, fractional, `NaN`) throws `RangeError: Invalid array length`. Setting a larger `length` panics: JS would add empty slots, which Velt has no value for (push the elements, or build the array with `new Array<T>(n).fill(v)`); `truncate(n)` leaves the array unchanged instead |
 | `flat()` | on `T[][]`: the inner elements, one level deep |
 | `isEmpty()`, `entries(): [usize, T][]` | the index is a JS number, like `length` |
 | `join(sep = ",")`, `toString()` | as JS: strings, numbers and booleans as `String(x)`, inner arrays joined with `","` at any depth, `null` elements as empty text, class instances through their `toString()` (a `Date` too), other objects as `[object Object]`, maps as `[object Map]` and sets as `[object Set]`; `toString()` is `join(",")`, what `${xs}` writes. Elements JS writes with a method Velt cannot call there (a struct's `toString()`, an `Error`, a `RegExp`) are a compile error: write `xs.map((x) => x.toString()).join(sep)` |
@@ -540,16 +540,11 @@ console.log(abort.code == DOMException.ABORT_ERR); // true
   caught. In a function that can't throw (a sort comparator, a promise executor, `toString`),
   `assert` is a compile error, as any throw is; check an invariant there with
   `if (!cond) panic(msg)` ([Errors](/docs/reference/errors/)).
-- `deepEqual(a, b): bool`: content comparison. Arrays, structs and object literals compare
-  their contents recursively. A `Map` or `Record` equals another with the same keys, each with
-  a deeply equal value, in any order (a key is matched as `get` matches it, and an object key
-  that isn't a key of the other map pairs with a deeply equal key there). Other class
-  instances compare by identity; `==` compares every object by identity. This is Node's
-  `util.isDeepStrictEqual` except for `-0`: floats compare as map keys do (SameValueZero), so
-  `deepEqual([NaN], [NaN])` is `true` like Node, and `deepEqual([0], [-0])` is `true` (Node
-  says `false`). Values that hold themselves stop at the cycle: an object met again while it
-  is being compared is equal if it meets the same partner again (two rings of one length),
-  else different (rings of two lengths, a cycle on one side only), as Node answers. Numbers
+- `deepEqual(a, b): bool`: content comparison, as Node's `util.isDeepStrictEqual`. Arrays, objects
+  and instances of one class compare by what they hold, recursively; instances of two classes are
+  different. `Map`, `Record` and `Set` compare by their entries in any order, a `Date` by its time, an
+  `Error` by its message and fields, a `URL`, `URLSearchParams` and `Headers` by their text. `NaN` equals
+  `NaN`, and `0` is not `-0`. Objects that hold themselves are compared without looping. Numbers
   in a union of several number types compare by number, exactly, as `===` compares them: in
   an `f64 | u8` (what `[bytes[0], bytes.length]` holds), `1.0` equals `1u8`, and an `i64`
   above 2^53 equals no `f64` it only rounds to.
@@ -575,7 +570,7 @@ variants. It is built on [`velt/time`](/docs/std/time/datetime/), whose `DateTim
   without an offset local time, as in JS), `Date.UTC(year, month, …)`.
 - `getTime()`, `valueOf()`, `getTimezoneOffset()`; `getFullYear getMonth getDate getDay getHours getMinutes getSeconds getMilliseconds` and the `getUTC…` ones; the matching `set…`
   and `setUTC…` setters (with JS's optional extra fields), and `setTime`.
-- `toISOString()` (an invalid date panics), `toJSON()` (the ISO string, or `null` when
+- `toISOString()` (an invalid date throws a `RangeError`), `toJSON()` (the ISO string, or `null` when
   invalid; `JSON.stringify` writes a date, or a subclass of `Date`, through it, as Node
   does), `toUTCString()`, `toString()`, `toDateString()`, `toTimeString()`, and
   `toLocaleString()`, `toLocaleDateString()`, `toLocaleTimeString()` (always `en-US`).

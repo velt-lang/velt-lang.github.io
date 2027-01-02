@@ -20,8 +20,8 @@ the standard library's prelude ([prelude reference](/docs/std/prelude/)).
 | `process.argv` | Node's `[runtime, script, ...args]` (`process.argv.slice(2)` is the arguments); a new array each read, so changing it in place is an error ([`velt/process`](/docs/std/process/)) |
 | `process.memoryUsage()` | `{ rss, heapUsed }` in bytes, a `MemoryUsage` ([`velt/process`](/docs/std/process/#memory-usage)) |
 | `panic(msg)` | stop with a panic (exit code 101) |
-| `assert(cond, msg)`, `assertEq(a, b)` | panic when the check fails (`assertEq` compares contents) |
-| `assertThrows(() => f())` | the error `f` throws; panics if it returns normally |
+| `assert(cond, msg)`, `assertEq(a, b)` | throw an `AssertionError` when the check fails (`assertEq` compares contents) |
+| `assertThrows(() => f())` | the error `f` throws; an `AssertionError` if it returns normally |
 | `deepEqual(a, b)` | content comparison (`==` compares objects by identity) |
 | `attempt(() => f())` | a throwing call as a value: `T \| E` ([Errors](/docs/reference/errors/#errors-as-values)) |
 | `Math` | `PI`, `E`, `sqrt floor ceil round trunc abs sign max min pow hypot random`, … |

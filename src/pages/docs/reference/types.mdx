@@ -388,8 +388,7 @@ usable and no copy method is needed.
   string (the whole trimmed string, `""` is `0`, else `NaN`), a number, a boolean (`1` / `0`),
   `null` (`0`), `undefined` (`NaN`), an object, a `BigInt`, an `any` or `unknown`, and a value
   of a type parameter; `Boolean(x)` is `x`'s
-  [truthiness](/docs/reference/variables/#conditions-truthiness). They are called as functions, not as values
-  (`xs.map(String)` is not supported yet: write `xs.map((x) => String(x))`).
+  [truthiness](/docs/reference/variables/#conditions-truthiness). They are functions you can pass on, too (`xs.map(String)`, `xs.filter(Boolean)`).
 - A template literal writes `${x}` as JS's `String(x)` does ([Lexical structure](/docs/reference/lexical/)):
   an array's elements joined with `,` (`${[1, 2]}` is `1,2`, nested arrays the same way, `null`
   elements as empty text, a class instance through its `toString()`, another object as
@@ -678,7 +677,8 @@ one that stops early, or a sum of floats, whose order it must keep.
   compared with an `i32` needs a cast). An interface value compares with a value of a class or
   struct that implements it, and a base class value with a subclass value.
 - Numbers, bools and strings compare by value. Objects (class instances, arrays, maps,
-  structs, object literals, interface and function values) compare by **identity**, like JS:
+  object literals, interface and function values) compare by **identity**, like JS, and structs by
+  content:
   `[1] == [1]` is `false`, and `a == b` is `true` when `b` refers to the same object as `a`.
   `T | null`, unions and tuples compare their parts that way. A `T | null` compares with a
   `T` (in either order) as if both were `T | null`: `null` equals no value. Likewise a union
@@ -706,8 +706,7 @@ one that stops early, or a sum of floats, whose order it must keep.
   evaluation of an arrow or function expression is a new function, as in JS, also when it
   captures nothing (so `emitter.off(h)` finds the `h` given to `emitter.on(h)`, and two arrows
   made by one loop differ). `indexOf`, `includes`, `Set` elements and `Map` keys agree with
-  `==` (`includes` and keys also find `NaN`, as in JS), except that `Map` and `Set` keys of
-  a struct type compare by content. Comparing costs only the programs
+  `==` (`includes` and keys also find `NaN`, as in JS). Comparing costs only the programs
   that do it: there, an arrow without captures gets an empty environment of its own when it
   is created, and a struct converted to an interface value that is compared is counted, so
   the interface value refers to it rather than to a copy.
@@ -722,10 +721,8 @@ one that stops early, or a sum of floats, whose order it must keep.
   console.log(handlers.indexOf(h), h === h, fresh[0] === fresh[1]); // 0 true false
   ```
 - Content comparison: `deepEqual(a, b)` ([prelude](/docs/std/prelude/)) compares arrays,
-  structs and object literals by their contents, recursively; maps and records by their keys
-  and values, in any key order; other class instances by identity. A value that holds itself
-  (a ring of object values) compares without looping: the same cycle on both sides is equal.
-  `assertEq` uses it.
+  objects and instances of one class by their contents, recursively; maps, sets and records in any
+  order. `assertEq` uses it.
 - `<`, `<=`, `>`, `>=` work on numbers and strings, and on a class or struct implementing
   `Comparable` (`Date`, `DateTime`) or a generic `T extends Comparable<T>`: `a < b` is
   `a.compareTo(b) < 0` ([Comparable](/docs/reference/classes/#comparable)).
@@ -890,8 +887,9 @@ const none: number[] = [];
 console.log(xs.find((x) => x > 5), none.pop(), xs.at(9));     // undefined undefined undefined
 ```
 
-Indexing past the end of an array (`xs[9]`) still panics: TypeScript types it as `T`, not
-`T | undefined`. The helpers `isNull`, `unwrap`, `unwrapOr` and `map` work on these results as on
+Indexing past the end of an array (`xs[9]`) panics, as its type is `T`, not `T | undefined`. Where the
+element is only tested, it goes on with `undefined` as in JavaScript: `if (xs[i])`, `xs[i] ?? d`,
+`xs[i] || d`, `xs[i]?.name`, `typeof xs[i]`, `xs[i] === undefined`. The helpers `isNull`, `unwrap`, `unwrapOr` and `map` work on these results as on
 a `T | null` ([prelude](/docs/std/prelude/)).
 
 ### Optional values
@@ -998,7 +996,8 @@ if (f != null) {
 #### The non-null assertion `x!`
 
 `x!` is `x` known to be neither `null` nor `undefined` (TS's non-null assertion). TypeScript
-trusts it; Velt checks it: a nothing panics with `non-null assertion failed`.
+trusts it; Velt checks it. Directly in a `try` with a `catch`, a nothing is a `TypeError` that the `catch`
+takes; elsewhere it ends the program with `non-null assertion failed`.
 
 `e!` is an assignment target wherever `e` is one, as in TypeScript: `=`, the compound
 operators (`+=`, `??=`, …) and `++` / `--`. The assertion only types the target; the write goes
@@ -2320,8 +2319,7 @@ variable, `this` or a field of one.
 <Callout kind="warn" title="Not supported yet">
 
 Names beginning with `#` or `[Symbol.`, `"__proto__"` (it sets the prototype in JavaScript) and
-quoted method names are not supported. Parameter destructuring isn't supported yet, so quoted
-names in it aren't either.
+quoted method names are not supported.
 
 </Callout>
 
@@ -2371,8 +2369,7 @@ while in a class it is) is the type of a class used as a value, `new (x: T) => C
 
 <Callout kind="warn" title="Not supported yet">
 
-Several call signatures (an overloaded function); optional parameters in a call signature
-(`(x?: number): void`). An interface with call signatures merges with the other declarations of
+An interface with call signatures merges with the other declarations of
 its name, but not yet in `declare global` or `declare module`, nor inside a function body.
 
 </Callout>
@@ -2419,8 +2416,7 @@ The results are ordinary object types: `Pick<User, "name">` *is* `{ name: string
 declaration order doesn't matter. As in TypeScript, `Required` removes only the `?`: a field
 written `a: T | null`, or `a?: T | null`, stays nullable.
 
-Differences from TypeScript: an operator on a type parameter (`Partial<T>` in a generic
-function) is not supported yet; and a type can't apply one to itself in its own fields
+Differences from TypeScript: a type can't apply one to itself in its own fields
 (`interface Node { patches: Partial<Node>[] }`).
 
 ```ts
@@ -2723,12 +2719,11 @@ passing or assigning a read-only collection where a `Set` or `Map` is expected (
 ### Tuples
 
 `[A, B]`: `t[0]`, destructuring, printed like arrays. Element labels document the elements and
-are otherwise ignored, as in TypeScript: `type Wire = [kind: string, b64: string]`. Optional
-elements (`[A, B?]`, `[name: string, age?: number]`) and rest elements (variadic tuple types,
-`[A, ...T]`, `[first: string, ...rest: number[]]`) parse, with TypeScript's errors for their
-order (an optional element after a rest one, TS1266; a required one after an optional one,
-TS1257), and using one is an error saying it is not supported yet. `Promise.all` over tuples of
-different types is not supported.
+are otherwise ignored, as in TypeScript: `type Wire = [kind: string, b64: string]`. A tuple may end
+in any number of one type when it is `readonly`: `readonly [first: string, ...rest: number[]]`.
+Optional elements (`[A, B?]`) are not supported yet.
+`Promise.all([a, b])` of promises of
+different types gives a tuple.
 
 A tuple is shared where it is changed, as in JS: `const t = tp; t[0] = 5` changes `tp[0]`
 ([Values and references](/docs/reference/memory/#values-and-references)). Unlike arrays, tuples
@@ -3004,11 +2999,10 @@ does is an error saying it is not supported yet, never a quiet difference.
   Assigning from a value that may hold another class is not supported yet. A record source that
   may be `null` or `undefined` (`Record<string, V> | null`) is skipped when it is, as in
   JavaScript.
-- `Object.freeze({ ... })` of a new object literal returns it with every field readonly, so
-  writing one is a compile error, as in TypeScript. Node throws a `TypeError` when a frozen
-  object's field is written through any reference, so a frozen object converts only to types
-  whose fields are all readonly (`Readonly<T>`); passing it where a field could be written is not
-  supported yet, and so is freezing anything but a new literal.
+- `Object.freeze(x)` freezes an object of an object type, or an array, and gives it back: a later write is
+  a `TypeError`, as in Node, and where the compiler sees it, an error. A frozen new literal has readonly
+  fields, so it goes where a `Readonly<T>` is expected. An instance of a class can't be frozen yet.
+  `Object.isFrozen(x)` and `Object.isSealed(x)` tell.
 - `Object.fromEntries(pairs)` builds a `Record<string, V>` from `[key, value]` pairs: an array,
   a `Map` or any iterable.
 - `Object.hasOwn(o, k)` and `Object.prototype.hasOwnProperty.call(o, k)` test `o`'s own keys: a
@@ -3034,7 +3028,8 @@ does is an error saying it is not supported yet, never a quiet difference.
   `structuredClone` of a record in a program that calls `Object.create(null)`, are not
   supported yet.
 
-The other `Object` functions (`seal`, `isFrozen`, `setPrototypeOf`, ...) are not supported yet.
+The other `Object` functions (`seal`, `setPrototypeOf`, `getOwnPropertyNames`, `groupBy`, …) are not
+supported yet.
 
 `typeof` of a global the program doesn't declare is what Node 22 gives in an ES module:
 `"undefined"` for the browser's globals (`window`, `document`, `HTMLElement`, ...), other
