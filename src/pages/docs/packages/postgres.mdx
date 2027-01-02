@@ -1,6 +1,6 @@
 ---
 title: "velt/db/postgres"
-description: "A PostgreSQL client close to node-postgres: connections, pools, typed rows, transactions, batches and streamed COPY."
+description: "A PostgreSQL client in plain Velt, close to node-postgres: typed rows, a pool, transactions, batches, COPY, LISTEN and NOTIFY, TLS."
 layout: "docs"
 category: "Packages"
 order: 30
@@ -11,42 +11,14 @@ import { Callout } from '@/components/mdx';
 
 # velt/db/postgres
 
-A PostgreSQL client with an API close to node-postgres. The driver is the package's native
-library (Rust over tokio-postgres and rustls, on Velt's own sockets). Every call that talks to the
-server is async.
-
-```ts
-import { connect, createPool, Client, Pool, PoolOptions, Transaction, CopyReader, CopyWriter, PgError } from "velt/db/postgres";
-```
+A PostgreSQL client written in Velt, with an API close to node-postgres. It has no native code and
+needs nothing but `velt`. Every call that talks to the server is async.
 
 ## Adding it to a program
 
-There is no public package registry yet. Depend on the package in the Velt repository, from git
-or from a local checkout, in `package.velt`:
-
-```ts ignore title="package.velt"
-import type { Package } from "velt/package";
-
-export const pkg: Package = {
-  name: "app",
-  version: "0.1.0",
-  dependencies: {
-    "velt/db/postgres": { git: "https://github.com/velt-lang/db", branch: "main", path: "packages/postgres" },
-    // Or a local checkout of the repository:
-    // "velt/db/postgres": { path: "../db/packages/postgres" },
-  },
-  // The package has native code, so the program allows it: with the repository for a git
-  // dependency, or by name (`allowNative: ["velt/db/postgres"]`) for a path one.
-  allowNative: [{ name: "velt/db/postgres", git: "https://github.com/velt-lang/db" }],
-};
+```sh
+velt add velt/db/postgres
 ```
-
-The driver is a Rust crate (the package's `native/` directory), so both forms build it with cargo
-the first time and need a [Rust toolchain](https://rustup.rs). A path dependency builds it
-directly; a git dependency builds it only when you allow that with `VELT_NATIVE_FROM_SOURCE=1`,
-since the build runs the package's build scripts. A package published to a registry carries
-prebuilt libraries, and then needs no Rust
-([packages with native code](/docs/tooling/packages/#packages-with-native-code)).
 
 ## A first query
 
@@ -75,7 +47,8 @@ pool.end();
 
 `connect(url): Promise<Client>`. `url` is `postgres://user:password@host:port/db?options` or a
 libpq string (`host=… user=… dbname=…`). Supported options include `connect_timeout`,
-`application_name` and `sslmode` ([TLS](#tls)).
+`application_name`, `sslmode` ([TLS](#tls)) and `statement_timeout`: the milliseconds after which the
+server stops a statement, which then throws `"57014"`.
 
 A `Client` is one connection, and a handle: pass it around and capture it in tasks. Concurrent
 queries on one client are pipelined on its connection. `close()` releases it; after `close()`
@@ -97,9 +70,6 @@ evicted), so repeating a query costs one round trip.
 
 ### Parameters
 
-Parameters are a value bound as its `JSON.stringify` text would be ([velt/db](/docs/std/db/)'s
-`bindParams`).
-
 - An array binds `$1, $2, …` by position.
 - An object binds `:name` or `$name` by field name. They are rewritten to `$n` once per
   statement; `::type` casts, strings, quoted identifiers and comments are left alone.
@@ -112,18 +82,18 @@ Parameters are a value bound as its `JSON.stringify` text would be ([velt/db](/d
 
 ### Rows into typed values
 
-Rows are decoded by velt/db's `decodeRows`, as `JSON.parse<T[]>` would decode them: a column
-fills the field with the same name (rename with `AS`).
+A column fills the field with the same name (rename with `AS`).
 
 | PostgreSQL | Velt field |
 |---|---|
 | `int2`, `int4`, `int8`, `oid` | integer types (exact for all of i64), `f64` |
-| `float4`, `float8` | `f64` (NaN and ±Infinity become `null`) |
+| `float4`, `float8` | `f64` |
 | `numeric` | `string` with its exact digits (`"12.50"`); cast `::float8` for a number |
 | `bool` | `bool` |
-| `text`, `varchar`, `char(n)`, `name`, `citext`, enums, `uuid` | `string` |
+| `text`, `varchar`, `char(n)`, `name`, `citext`, enums, `uuid` | `string`, a string enum, a union of string literals |
 | `date`, `time`, `timestamp` | ISO 8601 `string` (`"2024-02-29"`, `"13:45:00"`, `"2024-02-29T13:45:00.5"`) |
 | `timestamptz` | ISO 8601 in UTC (`"2024-02-29T11:45:00.500Z"`) |
+| `timestamp`, `timestamptz` | also `Date`, to the millisecond; a `timestamp` is taken as UTC |
 | `interval` | PostgreSQL's text form (`"1 year 2 mons 3 days 04:05:06.5"`) |
 | `money` | exact amount `string` (`"-1234.50"`, no currency symbol or grouping) |
 | `inet`, `cidr`, `macaddr`, `macaddr8` | PostgreSQL's text form (`"10.0.0.1"`, `"10.0.0.0/8"`) |
@@ -131,10 +101,10 @@ fills the field with the same name (rename with `AS`).
 | `bytea` | `u8[]` |
 | arrays of the above | `T[]`, `T[][]` (NULL elements need `(T \| null)[]`) |
 | domains | as their base type |
-| NULL | `T \| null` |
+| NULL | `T \| null`; a field `a?: T` is left out |
 
 Other types (ranges, composites, geometric types, …) throw `ENOTSUP`: cast them, for example
-`d::text`. A row that doesn't fit `T` throws `EMISMATCH`. Fractions of a second use 3 digits for
+`d::text`. A row that doesn't fit `T` throws `EMISMATCH`, and the message names the column. Fractions of a second use 3 digits for
 whole milliseconds, 6 otherwise, and are left out when zero.
 
 ## Batches
@@ -164,12 +134,14 @@ try {
     try {
       await tx.execute("INSERT INTO users (name) VALUES ($1)", ["Ann"]);
     } catch (e) {
-      console.log(e.code, e.constraint); // 23505 users_name_key
+      if (e instanceof PgError) {
+        console.log(e.code, e.constraint); // 23505 users_name_key
+      }
     }
     return 0;
   });
 } catch (e) {
-  console.log("rolled back:", e.code); // Bob was not inserted either
+  console.log("rolled back:", e.message); // Bob was not inserted either
 }
 ```
 
@@ -178,9 +150,18 @@ control; `inTransaction` says whether one is open.
 
 ## Pools
 
-`createPool({ url, max? }): Pool` (`PoolOptions`; `max` defaults to 10). A bad connection string
-throws here; connections open on first use. A `Pool` has the same `query`, `queryOne`, `execute`,
-`select`, `selectOne`, `run`, `batch`, `batchQuery`, `batchQueryOne` and `batchExecute` methods,
+`createPool({ url, max?, waitTimeout?, idleTimeout?, maxLifetime? }): Pool`. A bad connection string
+throws here; connections open on first use.
+
+| Option | |
+|---|---|
+| `max` | the most connections, 10 if left out |
+| `waitTimeout` | how long a call waits for a free connection before it throws `"ETIMEDOUT"` |
+| `idleTimeout` | how long a connection nobody uses stays open |
+| `maxLifetime` | how old a connection may become |
+
+Times are in milliseconds; without them there is no limit. A `Pool` has the same `query`, `queryOne`, `execute`,
+`select`, `selectOne`, `run`, `batch`, `batchQuery`, `batchQueryOne`, `batchExecute` and `iterate` methods,
 each running on a free connection (waiting when all `max` are busy), plus:
 
 - `connect(): Promise<Client>`: a dedicated connection; its `close()` returns it to the pool. A
@@ -190,6 +171,74 @@ each running on a free connection (waiting when all `max` are busy), plus:
 
 Pools are safe to use from many spawned tasks, and a `Pool` is a handle like a `Client`: a
 request handler can capture one.
+
+## Large results
+
+`query` holds every row at once. `iterate` asks the server for a page of rows at a time:
+
+```ts
+import { createPool } from "velt/db/postgres";
+
+struct Square {
+  n: i32;
+  square: i32;
+}
+
+const db = createPool({ url: "postgres://app@localhost/app" });
+let sum = 0;
+for await (const s of db.iterate<Square, i32[]>("SELECT n, n * n AS square FROM generate_series(1, $1) n", [1000])) {
+  sum += s.square;
+}
+console.log(sum); // 333833500
+db.end();
+```
+
+On a pool it runs in a transaction of its own; on a client it needs an open one. To limit what the
+server may send for one request, put `max_reply_size=<bytes>` in the connection string; past it the
+request throws `"EMSGSIZE"`.
+
+## Stopping a statement
+
+A `timeout` around a query stops the waiting, not the query. `cancel()` stops it on the server, where
+it throws `"57014"`, and the client stays usable:
+
+```ts
+import { connect } from "velt/db/postgres";
+import { timeout, TimeoutError } from "velt/task";
+
+const db = await connect("postgres://app@localhost/app");
+try {
+  await timeout(db.run("SELECT pg_sleep(60)"), 100);
+} catch (e) {
+  if (e instanceof TimeoutError) {
+    await db.cancel();
+    console.log("stopped"); // stopped
+  }
+}
+db.close();
+```
+
+## LISTEN and NOTIFY
+
+`listen(url, channels)` opens a connection of its own and gives what `NOTIFY` sends:
+
+```ts
+import { connect, listen } from "velt/db/postgres";
+
+const url = "postgres://app@localhost/app";
+const jobs = await listen(url, ["jobs"]);
+const db = await connect(url);
+await db.execute("SELECT pg_notify($1, $2)", ["jobs", "42"]);
+for await (const n of jobs) {
+  console.log(`${n.channel}: ${n.payload}`); // jobs: 42
+  jobs.close(); // ends the loop
+}
+db.close();
+```
+
+`next(ms)` waits for one notification and throws `"ENOMSG"` when none came in time. When the
+connection is lost, the listener opens another and listens again. What was sent meanwhile is gone:
+the next notification has `afterGap` set, which is the moment to look at the tables.
 
 ## COPY
 
@@ -202,7 +251,7 @@ request handler can capture one.
 - `copyTo(sql): Promise<CopyReader>` starts `COPY … TO STDOUT`. `await r.read()` returns the data
   received so far (whole rows in the text and CSV formats, up to about 64 KiB per call),
   `readBytes()` the same as bytes (binary format), both `null` at the end; `r.close()` stops
-  early. A `CopyReader` is an `AsyncIterable<string, PgError>`: `for await (const chunk of r)`
+  early. A `CopyReader` is an `AsyncIterable<string>`: `for await (const chunk of r)`
   reads the text chunks to the end (leaving the loop early keeps the copy open: `close()` it).
 
 ```ts ignore
@@ -225,32 +274,42 @@ The connection is busy until the copy ends; a failed copy counts against an encl
 `"23505"` unique violation, `"42P01"` undefined table, `"42601"` syntax error, `"25P02"`
 statement in an aborted transaction). Failures outside the server use names: `"ECONNREFUSED"`
 (and the other [velt/io](/docs/std/io/) names), `"ECONNRESET"` (connection lost), `"ECLOSED"`
-(closed client or ended pool), `"EINVAL"` (connection string or parameters), `"ETLS"`,
+(closed client or ended pool), `"ETIMEDOUT"` (no free connection in time), `"EINVAL"` (connection string or parameters), `"ETLS"`,
 `"ENOTSUP"` (a column type that can't be decoded) and `"EMISMATCH"` (a row that doesn't fit
 `T`).
 
 ## TLS
 
-TLS is rustls, chosen with `sslmode`:
+`sslmode` in the connection string says what you ask for, as in libpq:
 
-| `sslmode` | |
-|---|---|
-| `disable` | no TLS |
-| `prefer` (default) | TLS if the server offers it |
-| `require` | encrypted, but the certificate isn't checked |
-| `verify-ca` | the certificate must chain to a trusted root |
-| `verify-full` | the host name must also match |
+| `sslmode` | Encrypted | Certificate |
+|---|---|---|
+| `disable` | no | |
+| `prefer` (the default) | if the server has TLS | not checked |
+| `require` | yes, or it fails | not checked |
+| `verify-ca` | yes | issued by the authority in `sslrootcert`, for any host |
+| `verify-full` | yes | issued by that authority or a public one, for the host in the URL |
 
-Trusted roots are Mozilla's plus the PEM file named by `sslrootcert`, which also upgrades
-`require` to `verify-ca`, as in libpq. SCRAM channel binding isn't offered.
+Only `verify-full` keeps out somebody who can change the traffic on its way. Use it for a server
+across a network:
+
+```ts ignore
+const db = await connect("postgres://app@db.example.com/app?sslmode=verify-full&sslrootcert=/etc/ssl/db-ca.pem");
+```
+
+A failure is a `PgError` with the code `"ETLS"`, and the message says why. They all work with every
+version of PostgreSQL. `sslnegotiation=direct` starts TLS at once, which PostgreSQL 17 accepts.
+
+## Limits
+
+- Unix-domain sockets (`host=/dir`) throw `"ENOTSUP"`.
+- SCRAM channel binding isn't offered, and a password with characters that SASLprep would change is
+  refused by the server. ASCII passwords all work.
 
 ## Testing it
 
-The package's tests (`velt test` in `packages/postgres`) need a PostgreSQL server: set
-`VELT_TEST_PG_URL` (`postgres://user:password@host/db`). Without it they do nothing. Tests of
-your own program that use the database need a server the same way; pass its URL in an
-environment variable.
+Tests of a program that uses the database need a server. Pass its URL in an environment variable.
 
 <Callout kind="info" title="Not available on WebAssembly">
-The driver is a native library, which a WebAssembly build can't use.
+The driver needs TCP, which a WebAssembly build doesn't have.
 </Callout>

@@ -37,8 +37,6 @@ console.log(distance(a, { x: 3.0, y: 4.0 }), path.basename("/srv/app.velt")); //
 - Relative imports drop the extension. A folder is a module through its `index.velt`, which
   usually re-exports its parts: `export { Circle } from "./circle";`, `export * from "./square";`.
 - `import * as ns` binds a namespace; `import type` imports names for type positions only.
-- `export default` and default imports don't exist: the compiler's error suggests the named
-  form.
 - A module-level `let` is module state, one per process as in Node; importers see its current
   value ([module state](/docs/reference/variables/#module-state)).
 - Importing a module runs its top-level statements once, before the importer's, as in Node.
@@ -73,7 +71,7 @@ import type { Package } from "velt/package";
 export const pkg: Package = {
   name: "textkit",
   version: "0.1.0",
-  velt: "0.5",                     // the velt versions that build it
+  velt: "0.7",                     // the velt versions that build it
   description: "Text helpers: slugs, truncation and word frequencies.",
 };
 ```
@@ -83,40 +81,44 @@ velt new textkit --template lib     # a library: src/lib.velt, tests, doc commen
 cd textkit
 velt test
 velt doc                            # HTML docs in target/doc from the doc comments
-velt publish                        # to the local registry, or the one in package.velt
+velt login                          # once: sign in to the registry
+velt publish                        # to registry.veltpm.com, or the one in package.velt
 ```
 
-The names `velt` and `std` are reserved for the standard library, whose modules are `velt/…`:
-a package named `velt` is an error (``the package name `velt` is reserved for the standard
-library``), so an import of `velt/…` always means the standard library.
+A name can have segments: `acme/textkit`, `acme/auth`. The first package you publish under `acme`
+makes the root yours: only its owners add packages there
+([who owns a name](/docs/tooling/packages/#who-owns-a-name)).
 
 ## Dependencies
 
-A package's `dependencies` in `package.velt` say where each one comes from:
+`velt add` puts a package into `dependencies` of `package.velt`, and `velt remove` takes it out:
+
+```sh
+cd ../app
+velt add textkit                    # the latest version, into package.velt and velt.lock.json
+velt add acme/auth@1.2              # a version that fits 1.2
+velt add util --path ../util        # a package in a local directory
+```
+
+An import starts with the package's name; the rest of the path is a module in its `src/`:
 
 ```ts ignore
+import { slugify } from "textkit";              // textkit: src/lib.velt
+import { verify } from "acme/auth/session";     // acme/auth: src/session.velt
+```
+
+A dependency comes from the registry, a directory, a git repository or a release archive:
+
+```ts ignore title="package.velt"
 dependencies: {
-  textkit: "0.1",                                    // a registry, semver requirement
+  textkit: "0.1",                                    // the registry, semver requirement
   util: { path: "../util" },                         // a local directory
-  "velt/net/http/server": {                                   // a git repository
+  "velt/net/http/server": {                          // a git repository
     git: "https://github.com/velt-lang/velt",
     tag: "v0.7.0",
     path: "packages/http-server",                    // the package's directory in it
   },
 },
-```
-
-`velt add` writes the first two forms, and keeps your comments in `package.velt`:
-
-```sh
-cd ../app
-velt add textkit                    # the latest version, into package.velt and velt.lock.json
-velt add util --path ../util        # or a package from a local directory
-```
-
-```ts ignore
-import { slugify } from "textkit";             // the package's src/lib.velt
-import { wrap } from "textkit/format";         // its src/format.velt
 ```
 
 A git dependency names a `branch`, a `tag` or a `rev` (a commit); the first install resolves it
@@ -127,15 +129,17 @@ the lockfile, for reproducible builds. Commit `velt.lock.json` for applications.
 
 ## Official packages
 
-The HTTP server and the database drivers are packages in the Velt repository's `packages/`
-directory, not part of the standard library: [`velt/net/http/server`](/docs/packages/http-server/),
-[`velt/net/http/router`](/docs/packages/web/), [`velt/db/sqlite`](/docs/packages/sqlite/), [`velt/db/postgres`](/docs/packages/postgres/),
-[`velt/db/redis`](/docs/packages/redis/) and [`velt/cloudflare`](/docs/packages/cloudflare/). Until there is a public registry, depend on one with a git
-dependency as above, or with a `path` into a checkout of the repository. `velt new --template api`
-starts a project that depends on `velt/net/http/server`. `velt/db/sqlite` calls SQLite through `declare c` and `velt/db/postgres` includes a Rust crate, so a program
-lists them in [`allowNative`](/docs/tooling/manifest/#allownative); `velt/db/redis` is plain Velt
-([native code](/docs/tooling/packages/#packages-with-native-code)).
-[Official packages](/docs/tooling/packages/#official-packages) has the details.
+The HTTP server, the router, the database drivers and the Cloudflare bindings are
+[official packages](/docs/packages/), not part of the standard library. Their names start with
+`velt/`, and they are added like any other:
+
+```sh
+velt add velt/net/http/server
+velt add velt/db/sqlite
+```
+
+A package with C code, as `velt/db/sqlite` has, must be named in
+[`allowNative`](/docs/tooling/manifest/#allownative); the error prints the line to add.
 
 ## Workspaces
 
@@ -148,7 +152,7 @@ import type { Workspace } from "velt/package";
 
 export const workspace: Workspace = {
   members: ["packages/*", "apps/*"],
-  velt: "0.5",
+  velt: "0.7",
 };
 ```
 
@@ -196,6 +200,13 @@ tags are `@param`, `@returns`, `@throws`, `@example`, `@deprecated`, `@see` and 
 
 ## Registries
 
-Packages come from a registry: a local directory by default (`~/.velt/registry`), or an HTTP
-registry you run with `velt registry serve`. A public registry doesn't exist yet. See
-[Packages and registries](/docs/tooling/packages/).
+Packages come from the public registry, [registry.veltpm.com](https://registry.veltpm.com). A project
+can name another one, or one for the packages of its own root, so that private and public packages
+live side by side:
+
+```ts ignore title="package.velt"
+registries: { acme: "https://packages.acme.example" },    // acme and acme/… come from there only
+```
+
+`velt registry serve` runs one. A project that has been installed once builds without the
+network. See [Packages and registries](/docs/tooling/packages/#registries).

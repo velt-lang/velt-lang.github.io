@@ -39,6 +39,9 @@ code does not register unwind information there yet.
 stand in for the system SDKs, so `velt build` and `velt build --release` work right after
 installing, with no Visual Studio Build Tools, Xcode or `cc` ([The bundled linker](#the-bundled-linker)).
 
+The first `--release` build, and the first build of a package's C sources, downloads the C
+compiler Velt uses (zig, about 57 MB, once per machine: [Which clang](#which-clang)).
+
 - **Optional**: the system linker, which `velt` uses when the toolchain has no bundled linker
   (a toolchain built without it, or `VELT_LINKER=system`):
   - **Windows**: Visual Studio 2022 or the *Build Tools for Visual Studio* with the "Desktop
@@ -46,13 +49,8 @@ installing, with no Visual Studio Build Tools, Xcode or `cc` ([The bundled linke
     `link.exe` through the registry and vswhere; no Developer Prompt is needed.
   - **Linux**: a C toolchain (`sudo apt install build-essential` or `sudo dnf install gcc`).
   - **macOS**: the Xcode command line tools (`xcode-select --install`).
-- **Optional**: LLVM/clang **16 or newer** (Apple clang 15 or newer) for optimized `--release`
-  builds (`winget install LLVM.LLVM`, `brew install llvm`, `sudo apt install clang-18`). Without
-  it, `--release` uses Cranelift. Older clang versions are skipped with a note, and
-  `velt doctor` reports which clang it uses, its version and why it was chosen
-  ([Which clang](#which-clang)).
 
-Building Velt itself needs Rust (stable) and the system C toolchain above; see
+Building Velt itself needs Rust and the system C toolchain above; see
 [Getting started](/docs/book/getting-started/#install).
 
 ## Toolchain versions
@@ -80,9 +78,13 @@ it, and installs the archive only if its hash matches, so a mirror or a replaced
 substitute a toolchain. [`velt toolchain`](/docs/tooling/cli/#velt-toolchain) lists, installs, removes and
 selects versions.
 
-Installing a version never changes how a project pinned to another one builds, and the
-programs it built keep working. Removing a version (`velt toolchain remove`) breaks the debug
-executables it built, which load its shared runtime; rebuild them.
+Installing or removing a version never changes how a project pinned to another one builds, and
+the programs a version built keep working without it.
+
+An installed version's standard library (`toolchains/<version>/std`) is read-only. To try a
+change to it, clone the repository and point `VELT_STD` at its `std` directory. Remove a version
+with `velt toolchain remove <version>`: deleting its directory by hand fails on the read-only
+files, until `chmod -R u+w` makes them writable.
 
 ## The toolchain layout
 
@@ -92,14 +94,11 @@ prefix needs nothing registered globally: its `bin/velt` finds everything relati
 
 ```
 <prefix>/
-  bin/velt[.exe]          the CLI (compiler, runner, package manager, test runner, fmt, lsp)
+  bin/velt[.exe]          the velt command: package manager, test runner, and the rest
+  bin/veltc[.exe]         the compiler, which velt starts; the two stay side by side
   bin/velt-launcher[.exe] the launcher, which the installers copy to <root>/bin/velt
-  lib/velt_rt.lib         runtime static library (Windows)
-  lib/libvelt_rt.a        runtime static library (Linux, macOS)
-  lib/velt_rt_shared.dll, lib/velt_rt_shared.dll.lib
-                          runtime shared library + import library (Windows)
-  lib/libvelt_rt_shared.so / lib/libvelt_rt_shared.dylib
-                          runtime shared library (Linux / macOS)
+  lib/libvelt_support.a   the library every program links (velt_support.lib on Windows):
+                          the memory allocator and helpers of the compiler
   lib/NATIVE_LIBS.md      the system libraries programs link against
   lib/velt/lld[.exe]      the bundled linker (LLVM lld: COFF, ELF, Mach-O and WebAssembly),
                           with its license (lib/velt/LICENSE.txt)
@@ -109,7 +108,9 @@ prefix needs nothing registered globally: its `bin/velt` finds everything relati
   std/**                  standard library sources
   share/velt/lldb/velt_lldb.py
                           LLDB support for Velt programs (the VS Code extension loads it)
-  share/velt/warm/*.velt   programs `velt cache warm` compiles std into the build cache with
+  share/velt/warm/*.velt  programs `velt cache warm` compiles std into the build cache with
+  share/velt/templates/   what `velt new` writes
+  share/velt/playground/  the page `velt playground` serves
   README.md, LICENSE-MIT, LICENSE-APACHE, NOTICE
 ```
 
@@ -117,61 +118,37 @@ How `velt` finds its parts (first match wins):
 
 | Part | Search order |
 |---|---|
-| runtime library | `$VELT_RT_LIB` → next to the `velt` executable → its parent directory → `<exe dir>/../lib` |
-| shared runtime (debug builds) | not used with `$VELT_RT_LIB` or `$VELT_RT_LINK=static` → next to the `velt` executable → its parent directory → `<exe dir>/../lib`; not found → debug builds link the static runtime |
+| support library | `$VELT_SUPPORT_LIB` → next to the `velt` executable → its parent directory → `<exe dir>/../lib` |
 | standard library | `$VELT_STD` → `<exe dir>/../std` when the executable is in a `bin/` directory → the `std/` of the source checkout it was built in → `<exe dir>/std` |
-| linker | `$VELT_LINKER` (`bundled`, `system` or a linker program) → the bundled lld (`<exe dir>/../lib/velt/lld`, in a checkout the Rust toolchain's `rust-lld`) with the target's kit (`lib/targets/<triple>/`) → the system linker: Windows: MSVC `link.exe` found through the registry and vswhere; Linux and macOS: `cc` (Linux static links use `-fuse-ld=mold` / `lld` when `mold` / `ld.lld` is on `PATH`) |
+| linker | `$VELT_LINKER` (`bundled`, `system` or a linker program) → the bundled lld (`<exe dir>/../lib/velt/lld`, in a checkout the Rust toolchain's `rust-lld`) with the target's kit (`lib/targets/<triple>/`) → the system linker: Windows: MSVC `link.exe` found through the registry and vswhere, or `lld-link` when it is on `PATH`; Linux: `cc`, with `mold` or `lld` when one is installed (`ld.lld-18` counts too); macOS: `ld` |
 | debugger scripts | `$VELT_SHARE/lldb/velt_lldb.py` → `<exe dir>/../share/velt/lldb/` when the executable is in a `bin/` directory → `editors/lldb/` of the source checkout it was built in |
 | warm-up programs | `$VELT_SHARE/warm` → `share/velt/warm` beside the standard library above (`<prefix>/share/velt/warm` installed, the source checkout's in a dev build) |
-| clang (`--release`) | `$VELT_CLANG` → on macOS the newest of `clang` on `PATH`, Homebrew's `llvm` and `clang-NN`, then `/usr/bin/clang`; elsewhere `clang` on `PATH` → standard install directories (`C:\Program Files\LLVM\bin`, `/usr/bin`) → `clang-NN` on `PATH`, newest first ([Which clang](#which-clang)) |
+| clang (`--release`) | `$VELT_CLANG` → an installed clang 22.1.8 → the clang of zig 0.17.1 (`$VELT_ZIG`, else downloaded) → another clang, with a warning ([Which clang](#which-clang)) |
 
-**Debug builds link the shared runtime** (milliseconds instead of the seconds a static link of
-the whole runtime takes): the executable loads it from the toolchain's `lib/` (an rpath on Linux
-and macOS; on Windows `velt_rt_shared.dll` is copied next to the executable). The link names only
-the shared runtime and the C library: the runtime brings the system libraries it needs. Such an executable
-needs the toolchain it was built with; ship `--release` builds, which link the runtime statically
-and run anywhere. `VELT_RT_LINK=static` makes debug builds static too.
+Debug and release builds link the support library into the executable, so a program runs on
+its own, without the toolchain.
 
 ### Which clang
 
-Release builds compile through clang. `$VELT_CLANG` is final: if it can't be used, no other
-clang is tried, and it is not checked for this machine, since it may be a cross compiler.
-Without it:
+Release builds compile with one version of LLVM on every system, 22.1.8, so the same source
+gives the same program. Velt looks for it in this order:
 
-- **On macOS** the newest clang found wins: every `clang` on `PATH`, Homebrew's `llvm`
-  (`/opt/homebrew/opt/llvm/bin/clang`, `/usr/local/opt/llvm/bin/clang`), `/usr/local/bin/clang`
-  and every `clang-16` to `clang-30` on `PATH`; of two with one version, the earlier. Any clang
-  from LLVM ranks above an Apple clang, since Apple's version numbers aren't LLVM's.
-  `/usr/bin/clang` is the last resort. Only absolute `PATH` entries are searched.
-- **On Linux and Windows** the order is `clang` on `PATH`, the standard install locations, then
-  `clang-NN` from new to old.
+1. **`$VELT_CLANG`**, if you set it. No other clang is tried.
+2. **A clang 22.1.8 on this machine** (LLVM's own, not Apple's).
+3. **The clang of zig 0.17.1**, which Velt downloads on the first release build into
+   `~/.velt/cache/zig/`, about 57 MB, and checks against its SHA-256. On a machine without
+   network, put zig 0.17.1 there yourself and name it with `$VELT_ZIG`.
+4. **Another clang**, LLVM 16 or newer (Apple clang 15 or newer), when zig can't be had. The
+   build prints why and which clang it uses:
 
-A candidate is passed over for the next one when it is below the minimum (LLVM 16, Apple clang
-15), doesn't run, doesn't answer `--version` within 30 seconds (`VELT_CLANG_PROBE_LIMIT_MS`), or
-can't compile for this machine (a toolchain for another target only, such as wasi-sdk's
-`clang-NN`; if none can, the first is kept, as it may still do for a `--target` the build
-names). A candidate that times out costs that build the wait and one line on stderr; after a
-second timeout within the hour, builds leave it alone for an hour unless no other clang will
-do.
+   ```text
+   warning: the pinned zig's clang can't be used (…); compiling with /usr/bin/clang (clang 18.1.3)
+   ```
 
-`velt doctor` prints the clang, its version and the reason, and warns when no clang compiles
-for this machine:
+5. With none of them, `--release` uses Cranelift, which optimizes less, and says so.
 
-```text
-✓ clang  /opt/homebrew/opt/llvm/bin/clang (clang 23.1.4): the newest clang found; /usr/bin/clang is the last resort
-```
-
-With only Apple's clang on macOS, it suggests `brew install llvm`, which makes some loops faster
-(about 1.6× fewer instructions on an int8 dot product). Homebrew's clang starts more slowly, so
-the first compile of a small program takes longer; later builds use the build cache. To stay on
-Apple's clang, set `VELT_CLANG=/usr/bin/clang`.
-
-A different clang, or a new version of the same one, recompiles: its version is part of the
-build cache's key. A clang behind a wrapper (a script, or a link to ccache, asdf, mise, or
-Nix's and Fedora's wrappers) is asked its version on every release build, which costs one start
-of the clang behind it. A clang that can't run or can't target what the build asks for is
-reported with its path and version and what it answered, with a pointer to `$VELT_CLANG` and
-`--backend cranelift`.
+`velt doctor` prints the clang a release build will use. It downloads nothing. Changing the
+clang recompiles: its version is part of the build cache's key.
 
 ## The bundled linker
 
@@ -216,12 +193,10 @@ velt target remove x86_64-pc-windows-msvc
 | `aarch64-apple-darwin`, `x86_64-apple-darwin` | macOS 11 / 10.12 or newer (ad-hoc signed) |
 | `x86_64-pc-windows-msvc` | Windows 10 or newer |
 
-- Builds for another target link the runtime statically, also in debug mode (the shared runtime
-  is this machine's), and with the bundled linker.
+- Builds for another target use the bundled linker.
 - `velt run --target` runs only programs for this machine's OS (another architecture of it may
   run under Rosetta 2 or QEMU); build the others and run them on their system.
-- `--release` uses the LLVM backend for any target when clang is installed (clang emits the
-  object only; no SDK is involved), else Cranelift.
+- `--release` works for every target as it does for this machine; no SDK is involved.
 - Packs are verified against the hashes the installed toolchain carries
   (`lib/targets/PACKS.sha256`, every target's packs of that release), so a pack replaced on the
   way is refused. A toolchain without that list (built from source) checks downloads against the
@@ -242,6 +217,25 @@ velt target remove x86_64-pc-windows-msvc
   `velt build --target` fetches. Debug builds link it as a shared library from this machine's
   package cache, so for another machine build with `--release` (Linux and macOS link the
   library's object statically; Windows executables get its DLL beside them).
+
+### Static Linux executables
+
+`--static` builds an executable that loads no shared library, for a container that holds nothing
+else (`FROM scratch`) or a machine with an older glibc:
+
+```sh
+velt target add x86_64-unknown-linux-musl
+velt build --release --static
+```
+
+It is short for `--target x86_64-unknown-linux-musl` (`aarch64-…` on arm64), and `velt run` takes
+it too. On macOS and Windows, name the Linux target beside it. What a static program gives up:
+
+- Names are looked up in `/etc/hosts` and by the servers in `/etc/resolv.conf` only: no `.local`
+  names and no LDAP users.
+- It can't load a shared library, so a package that needs one of the system's (OpenSSL, libpq)
+  doesn't link.
+- Locales are UTF-8 and C only.
 
 ## CPU
 
@@ -405,9 +399,10 @@ The package scripts run `cargo build --release` and assemble the layout above (o
 `-StdDir`/`--std-dir`, `-SkipBuild`/`--skip-build`, `-NoArchive`/`--no-archive`). They bundle
 the lld given with `-Lld`/`--lld`, or build one with `scripts/build-lld.*` (CMake and Ninja or
 Visual Studio; 20–60 minutes, cached under `~/.cache/velt` or `%LOCALAPPDATA%\velt`), and the
-link kits; `-NoBundledLinker`/`--no-bundled-linker` leaves both out. On Windows they also link
-`velt.exe`, `velt-launcher.exe` and `velt_rt_shared.dll` with the bundled linker, so the
-toolchain itself needs no Visual C++ redistributable. The install scripts put the distribution
+link kits; `-NoBundledLinker`/`--no-bundled-linker` leaves both out, and the toolchain links with
+the system linker. `--no-musl` leaves out the target pack for static Linux executables. On Windows
+they also link the toolchain's own programs with the bundled linker, so it needs no Visual C++
+redistributable. The install scripts put the distribution
 into the root (default `%LOCALAPPDATA%\velt` on Windows, `~/.velt` on Linux and macOS) as
 `toolchains/<version>`, replacing that version if it is there (a rebuild), and its launcher as
 `bin/velt`; the first version becomes the default. They print the command that adds
@@ -435,20 +430,12 @@ archive's `bin/velt` also works in place.
   version or newer.
 - `--target x86_64-unknown-linux-musl` (or `aarch64-…` on arm64) builds a fully static
   executable with musl instead: it runs on any Linux of that architecture (Alpine, distroless
-  and `scratch` containers included). Debug builds of musl programs link the static runtime too.
+  and `scratch` containers included; [Static Linux executables](#static-linux-executables)).
 - Release builds are stripped and linked with `--gc-sections`.
-- The default `clang` of Ubuntu 20.04 and 22.04 (10 and 14) is too old. On 24.04,
-  `sudo apt install clang` (18) works; on older releases install `clang-18` from
-  [apt.llvm.org](https://apt.llvm.org). Versioned binaries (`clang-18`) are found
-  automatically.
 
 ## macOS notes
 
-- With the bundled linker, building needs neither Xcode nor its command line tools. Those
-  provide `cc` (the system linker driver) and Apple clang. Apple clang 15
-  (Xcode 15) or newer is LLVM 16-based and works for `--release`; with an older Xcode,
-  `brew install llvm` or set `VELT_CLANG`. A newer LLVM clang, when installed, is preferred to
-  Apple's ([Which clang](#which-clang)).
+- With the bundled linker, building needs neither Xcode nor its command line tools.
 - Programs are built for macOS 11.0 on arm64 (10.12 on x86_64), the same as rustc's defaults,
   whichever backend compiled them. `MACOSX_DEPLOYMENT_TARGET` raises the minimum (e.g. `13.0`);
   values below those defaults are ignored, since the runtime library needs them.

@@ -15,31 +15,11 @@ A Redis client close to ioredis: strings with expiry, counters, hashes, lists, s
 pipelines, `MULTI`/`EXEC` transactions and pub/sub, over `redis://` or `rediss://` (TLS). The
 client is written in Velt: RESP2, with sockets and TLS from [`velt/net`](/docs/std/net/).
 
-```ts
-import { connect, subscribe, psubscribe, RedisClient, RedisPipeline, RedisReply, RedisSubscriber, RedisMessage, RedisError, ZMember, SetOptions, RedisConnectOptions } from "velt/db/redis";
-```
-
 ## Adding it to a program
 
-There is no public package registry yet. Depend on the package in the Velt repository, from git
-or from a local checkout, in `package.velt`:
-
-```ts ignore title="package.velt"
-import type { Package } from "velt/package";
-
-export const pkg: Package = {
-  name: "app",
-  version: "0.1.0",
-  dependencies: {
-    "velt/db/redis": { git: "https://github.com/velt-lang/db", branch: "main", path: "packages/redis" },
-    // Or a local checkout of the repository:
-    // "velt/db/redis": { path: "../db/packages/redis" },
-  },
-};
+```sh
+velt add velt/db/redis
 ```
-
-The package has no native code, so it builds like any Velt package: no Rust toolchain, no
-`VELT_NATIVE_FROM_SOURCE=1`, and no [`allowNative`](/docs/tooling/manifest/#allownative) entry.
 
 ## A first program
 
@@ -70,24 +50,29 @@ redis.close();
 
 `connect(url, opts: RedisConnectOptions = {}): Promise<RedisClient>`. The URL is
 `redis://[[user]:password@]host[:port][/db]`; `AUTH` and `SELECT` are sent for you. `rediss://`
-uses TLS, trusting the built-in roots and the PEM certificates in `opts.ca`.
+uses TLS, trusting the built-in roots and the PEM certificates in `opts.ca`. `connectTimeout` (10,000
+ms if left out) limits one attempt to connect, and `commandTimeout` (no limit if left out) a command;
+both throw `"ETIMEDOUT"`. A command whose time is up may have run all the same.
 
 One `RedisClient` is one multiplexed connection: commands from any number of tasks are
 pipelined on it in order, so it already works as a connection pool (there is no `createPool`).
 It is a handle: pass it around and capture it in handlers and tasks. `duplicate():
 Promise<RedisClient>` opens a second connection to the same server and database, for blocking
-commands (`BLPOP`, …) that must not hold up the others. `close()` releases it; closing again
+commands that must not hold up the others. `close()` releases it; closing again
 does nothing.
 
 A lost connection is reopened automatically. Commands already sent on it throw `RedisError`
 `ECONNRESET` (they may have run, so they are not resent); later commands wait while the client
 reconnects with exponential backoff (50 ms doubling to 2 s, for up to 10 s; then they throw the
-connect error and the next command tries again). Subscribers do not reconnect.
+connect error and the next command tries again). A subscriber reconnects by itself and subscribes
+again; what was published meanwhile is missed, and the first message after it has `afterGap` set.
 
 ## Commands
 
 Every command is an async method. Commands that take several keys or values take a `string[]`:
-`del(["a", "b"])`. Values are UTF-8 strings (invalid bytes read back as U+FFFD).
+`del(["a", "b"])`. A value is a `string` or a `u8[]`. To read bytes, use the call that ends in
+`Bytes` (`getBytes`, `hgetBytes`, `lrangeBytes`, …); one that reads text throws `"ENOTUTF8"` for
+bytes that are none.
 
 - **Keys and strings:** `get(key): string | null`, `set(key, value, opts: SetOptions = {}):
   bool` with `SetOptions { ex?, px?, nx?, xx? }` (false when `nx`/`xx` prevented it),
@@ -118,6 +103,61 @@ const reply = await redis.call(["OBJECT", "ENCODING", "visits"]);
 console.log(reply.asString()); // int
 ```
 
+### Waiting for work
+
+`blpop(keys, seconds)` takes the first element off a list, and waits for one to be pushed. Each call
+that waits has a connection of its own, so it holds up nobody:
+
+```ts
+import { connect } from "velt/db/redis";
+
+const redis = await connect("redis://127.0.0.1:6379");
+await redis.rpush("jobs", ["resize:7"]);
+const job = await redis.blpop(["jobs:urgent", "jobs"], 30);
+console.log(job?.key, job?.value); // jobs resize:7
+redis.close();
+```
+
+An element can be lost when the connection breaks at that moment. Work that must not be lost goes
+through a **stream**, which keeps an entry until a consumer says it is done:
+
+```ts
+import { connect } from "velt/db/redis";
+
+const redis = await connect("redis://127.0.0.1:6379");
+await redis.xgroupCreate("orders", "billing", "0", true); // false if it is there already
+await redis.xadd("orders", new Map([["item", "book"]]));
+const got = await redis.xreadgroup("billing", "worker-1", new Map([["orders", ">"]]), { count: 10, block: 5000 });
+for (const entry of got.get("orders") ?? []) {
+  console.log(entry.fields?.get("item")); // book
+  await redis.xack("orders", "billing", [entry.id]);
+}
+redis.close();
+```
+
+`xautoclaim` takes over what a consumer that is gone left behind.
+
+### Going through a large collection
+
+`keys`, `hgetall` and `smembers` give everything at once and hold up the server meanwhile. `scan`,
+`hscan`, `sscan` and `zscan` ask for a page at a time:
+
+```ts
+import { connect } from "velt/db/redis";
+
+const redis = await connect("redis://127.0.0.1:6379");
+await redis.set("session:1", "ada");
+for await (const key of redis.scan({ match: "session:*", count: 500 })) {
+  console.log(key); // session:1
+}
+redis.close();
+```
+
+### Lua scripts
+
+`eval(script, keys, args)` runs a script on the server, `evalsha` one that is loaded, and
+`RedisScript` is for one you use again.
+
 ## Pipelines and transactions
 
 `pipeline()` and `multi()` return a `RedisPipeline`. Queue commands with `get`, `set`, `del`,
@@ -146,9 +186,9 @@ URL, or to the server and database a client uses) and resolve once the server co
 `publish(channel, message): i64` on a client returns the number of receivers.
 
 A `RedisSubscriber` is a handle with `next(): Promise<RedisMessage | null>` (`null` after
-`close()`), `subscribe(channels)`, `unsubscribe(channels)`, `psubscribe(patterns)`,
+`close()`; `next(ms)` throws `"ENOMSG"` when none came in time), `subscribe(channels)`, `unsubscribe(channels)`, `psubscribe(patterns)`,
 `punsubscribe(patterns)` and `close()` (from any task; closing again does nothing). It is an
-`AsyncIterable<RedisMessage, RedisError>`: `for await (const m of sub)` receives messages until
+`AsyncIterable<RedisMessage>`: `for await (const m of sub)` receives messages until
 `close()`; leaving the loop early keeps the subscription. `RedisMessage { channel; message;
 pattern: string | null }`.
 
@@ -162,10 +202,7 @@ Messages are pulled with `next()` or `for await`; the client stores no callbacks
 
 ## Testing it
 
-Most of the package's tests (`velt test` in `packages/redis`) need a server: set
-`VELT_TEST_REDIS_URL` (`redis://host:6379`), and for TLS `VELT_TEST_REDISS_URL` and
-`VELT_TEST_REDISS_CA` (a PEM file). Without them those tests do nothing. Tests of your own program
-that use Redis need a server the same way; pass its URL in an environment variable.
+Tests of a program that uses Redis need a server. Pass its URL in an environment variable.
 
 <Callout kind="info" title="Not available on WebAssembly">
 The client can't be used in a WebAssembly build.

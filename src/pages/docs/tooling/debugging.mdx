@@ -1,6 +1,6 @@
 ---
 title: "Debugging"
-description: "Velt executables are native programs with standard debug info, so any native debugger works: LLDB or CodeLLDB on macOS and Linux, GDB on Linux, the Visual Studio debugger on…"
+description: "Debug a Velt program with LLDB, GDB or Visual Studio: which build has line information, VS Code's F5, and how source files are named."
 layout: "docs"
 category: "Tooling"
 order: 80
@@ -20,12 +20,11 @@ builds and debugs with nothing to configure ([VS Code](#vs-code)).
 | `velt build` (Cranelift, the debug default) | yes; on Windows when the bundled linker links it (the default of a released toolchain), else function symbols only | as line info | stepping, breakpoints, backtraces, inspecting values |
 | `velt run`, `velt test` | as `velt build` | no (values stay in registers, which is faster) | running and testing |
 | `velt build --backend llvm` | yes, unoptimized | no | stepping, breakpoints, backtraces |
-| `velt build --release -g` | yes, optimized (LLVM when clang is installed) | no | profiling, crash addresses |
+| `velt build --release -g` | yes, optimized | no | profiling, crash addresses |
 | `velt dev --exe` | as `velt build` | as `velt build` | attaching to a running version |
 | `velt dev` (JIT) | yes with GDB or LLDB on Linux; macOS untested (LLDB needs `plugin.jit-loader.gdb.enable on`); none on Windows | no | breakpoints and stepping in the running program |
 
-The LLVM backend needs clang ([Platforms](/docs/tooling/platforms/#prerequisites)). On Windows its builds
-get a `.pdb` next to the `.exe` (CodeView), which the Visual Studio debugger reads; the default
+On Windows, builds of the LLVM backend get a `.pdb` next to the `.exe` (CodeView), which the Visual Studio debugger reads; the default
 (Cranelift) build keeps DWARF in the `.exe` itself, which LLDB (CodeLLDB) reads, beside the
 `.pdb`. Elsewhere the debug info is DWARF. On macOS it
 stays in the object files next to the executable (`target/velt/<name>.o`, plus `<name>.cgu1.o`,
@@ -47,7 +46,28 @@ toolchain without the bundled linker, or `VELT_LINKER=system`) has function symb
 the hardened runtime, so LLDB can launch and attach to them.
 
 Panics print `panic: <message> at <file>:<line>:<col>` even without a debugger, and exit with
-code 101 (there is no unwinding, so `RUST_BACKTRACE` does not apply).
+code 101.
+
+### The standard library in a debugger
+
+The standard library's functions show their names and lines, without variables. Build with
+`VELT_DEBUG_STD=1` to see those too. Much of the library comes compiled ahead and optimized, so a
+debugger steps over it; `VELT_STD_OBJECT=0` compiles all of it into your program.
+
+### Where a debugger finds the sources
+
+A debug build names your files by where they are, so a debugger opens them. `velt build --release -g`
+writes short names, so that the program doesn't tell where it was built: yours from the
+package's root, a dependency's as `picky-0.1.0/src/lib.velt`, the standard library's as `std/…`.
+Start the debugger in the package's directory, or tell it where the files are:
+
+```text
+(lldb) settings set target.source-map . /home/me/app
+(gdb) directory /home/me/app
+```
+
+On macOS a program built with `-g` also names its object files. Build without `-g` what you
+publish.
 
 ## Command line
 
@@ -83,7 +103,7 @@ the build reports. It picks the first installed of CodeLLDB, LLDB DAP and C/C++;
 `velt.debug.engine` setting chooses one.
 
 **Windows:** debug with CodeLLDB or LLDB DAP, which read the DWARF of the default build. The
-C/C++ extension's Visual Studio debugger reads only PDBs: for it, add `"buildArgs": ["--backend", "llvm"]` (needs clang) to the configuration (the extension warns otherwise).
+C/C++ extension's Visual Studio debugger reads only PDBs: for it, add `"buildArgs": ["--backend", "llvm"]` to the configuration (the extension warns otherwise).
 Linked by `link.exe` instead of the bundled linker, the default build has no line information,
 and the extension warns that breakpoints will not bind.
 

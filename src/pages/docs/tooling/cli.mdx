@@ -1,6 +1,6 @@
 ---
 title: "The velt command"
-description: "One binary is the whole toolchain: compiler, runner, test runner, formatter, package manager, language server and documentation generator."
+description: "One command is the whole toolchain: compiler, runner, test runner, formatter, package manager, language server and documentation generator."
 layout: "docs"
 category: "Tooling"
 order: 20
@@ -8,9 +8,14 @@ order: 20
 
 # The `velt` command
 
-One binary is the whole toolchain: compiler, runner, test runner, formatter, package manager,
+One command is the whole toolchain: compiler, runner, test runner, formatter, package manager,
 language server and documentation generator. `velt <command> --help` (or `velt help <command>`)
-prints every command's options and examples.
+prints every command's options and examples, and `velt --help` the environment variables.
+
+Three programs work together. The `velt` on your `PATH` is the **launcher**: it starts the `velt`
+of the version your project asks for ([`velt toolchain`](#velt-toolchain)). That one runs the
+commands, and starts **`veltc`**, the compiler, which lies beside it. You never call `veltc`
+yourself.
 
 | Command | What it does |
 |---|---|
@@ -24,12 +29,12 @@ prints every command's options and examples.
 | `velt fmt` | format `.velt` (and `.ts`, `.tsx`) files ([Formatter](/docs/tooling/fmt/)) |
 | `velt clean [--cache]` | remove the package's `target/` directory; `--cache`: the machine's [build cache](#build-cache) |
 | `velt cache warm` | compile the standard library into the [build cache](#build-cache) ahead of a first build |
-| `velt add`, `install`, `update`, `publish` | packages ([Packages](/docs/tooling/packages/)) |
+| `velt add`, `remove`, `install`, `update`, `publish` | packages ([Packages](/docs/tooling/packages/)) |
 | `velt native build [--target <triple>]` | build the package's native library: its C `sources` with the pinned zig, for any target from any machine, or its Rust crate ([`velt native`](#velt-native)) |
 | `velt native headers` | check the package's `declare c` functions against their C headers on every target and write `c-headers.json` ([`velt native`](#velt-native)) |
 | `velt manifest [--json]` | check the package's manifest, or print it as JSON for other tools ([`package.velt`](/docs/tooling/manifest/#other-tools)) |
 | `velt search`, `yank`, `owner` | find and manage published packages ([Registries](/docs/tooling/packages/#registries)) |
-| `velt login`, `logout` | store or forget your token for a registry server ([Users, owners and yanking](/docs/tooling/packages/#users-owners-and-yanking)) |
+| `velt login`, `logout` | sign in to a registry, or revoke and forget your token ([Signing in](/docs/tooling/packages/#signing-in)) |
 | `velt doc` | generate HTML API documentation, JSON for other tools, or the standard library's TypeScript declarations ([`velt doc`](#velt-doc)) |
 | `velt lsp` | the language server ([Editors](/docs/tooling/editors/)) |
 | `velt playground` | write and run programs in the browser ([WebAssembly](/docs/tooling/webassembly/#the-playground)) |
@@ -69,9 +74,9 @@ argument doesn't go with a selection.
 
 ```
 velt build [<file.velt>] [-o <out>] [--release] [-g] [--target <triple> | --host <package>]
-           [--cpu <name>] [--backend cranelift|llvm] [--emit vir|llvm|obj|exe] [--locked]
-           [--no-generators] [--json] [-v] [--timings] [--report numbers]
-velt run   [<file.velt>] [--release] [-g] [--target <triple>] [--cpu <name>]
+           [--static] [--cpu <name>] [--backend cranelift|llvm] [--emit vir|llvm|obj|exe]
+           [--locked] [--no-generators] [--json] [-v] [--timings] [--report numbers]
+velt run   [<file.velt>] [--release] [-g] [--target <triple>] [--static] [--cpu <name>]
            [--backend cranelift|llvm] [--locked] [--no-generators] [-v] [--timings]
            [--report numbers] [-- <program args>...]
 ```
@@ -81,10 +86,10 @@ velt run   [<file.velt>] [--release] [-g] [--target <triple>] [--cpu <name>]
   run the optimizer's per-function passes, on every core; `VELT_JOBS` sets the number of
   threads (default: the machine's available parallelism). The output is the same bytes for any
   number of threads, and `VELT_JOBS` doesn't make a build out of date.
-- **`--release`** runs Velt's optimizer, then LLVM `-O3` when clang 16 or newer is found
-  (`VELT_CLANG`, else the newest on macOS and the first on `PATH` elsewhere:
-  [Which clang](/docs/tooling/platforms/#which-clang)); otherwise Cranelift, with a
-  one-line note. `-g` keeps debug info in a release build ([Debugging](/docs/tooling/debugging/)).
+- **`--release`** runs Velt's optimizer, then LLVM `-O3`. You need no clang of your own: the
+  first release build downloads the one Velt uses (about 57 MB, once per machine:
+  [Which clang](/docs/tooling/platforms/#which-clang)). `-g` keeps debug info in a release build
+  ([Debugging](/docs/tooling/debugging/)).
   An LLVM build (`--release`, or `--backend llvm`) of a large program (above about 32 000 VIR
   statements) is split into codegen units that clang compiles in parallel, one object file
   each, which builds it several times faster on a multi-core machine. Functions that call each
@@ -97,8 +102,10 @@ velt run   [<file.velt>] [--release] [-g] [--target <triple>] [--cpu <name>]
   the last build of the same output only links (or does nothing), and code compiled once on a
   machine is taken from the build cache by every later build, in any project.
 - `--target wasm32-wasip1` and `--target wasm32-unknown-unknown` build WebAssembly
-  ([WebAssembly](/docs/tooling/webassembly/)); `--target x86_64-apple-darwin` cross-builds on Apple
-  silicon.
+  ([WebAssembly](/docs/tooling/webassembly/)); other targets build executables for other systems
+  ([Cross-compiling](/docs/tooling/platforms/#cross-compiling)).
+- `--static` builds a Linux executable that loads no shared library, for small containers
+  ([Static Linux executables](/docs/tooling/platforms/#static-linux-executables)).
 - `--host <package>` builds for the JavaScript platform of a host package among the
   dependencies (`velt build --release --host velt/cloudflare/host` for Cloudflare Workers): its
   target, and its condition for conditional imports. The output is a directory,
@@ -653,33 +660,32 @@ shown with control characters replaced and cut at 200 characters.
 
 ## `velt doctor`
 
-Checks the runtime library (and, for debug builds, the shared runtime), the standard library, the linker (the bundled lld with the
-target's link kit, or the system linker and why the bundled one is not used), the installed
-target packs (`velt target`), the WebAssembly
-linker (the bundled lld, or the Rust toolchain's `rust-lld` when Rust is installed), clang (its
-version and why it was chosen, or a warning when none compiles for this machine:
-[Which clang](/docs/tooling/platforms/#which-clang)), the
-debugger scripts (`share/velt/lldb/velt_lldb.py`, optional), that `VELT_HOME` is writable, and
-which toolchain version runs and why (`velt toolchain`), then compiles and runs a hello world
-(debug, plus release through LLVM when clang is found). On macOS it also measures how long a new
+Checks each part of the toolchain: the library programs link, the standard library, the linker and
+why it was chosen, the installed targets, the clang of release builds
+([Which clang](/docs/tooling/platforms/#which-clang)), the debugger scripts, that `VELT_HOME` is
+writable, and which version runs and why. Then it compiles and runs a hello world, debug and
+release. It downloads nothing. On macOS it also measures how long a new
 program takes to start, since the system checks every new executable on its first launch, and
 says how to turn that check off for your terminal. Problems are marked `✗` (required) or
 `!` (optional) with a `fix:` hint. It exits with 0 when every required check passes.
 
 ```
 $ velt doctor
-✓ velt             velt 0.1.1 (4efaa8d x86_64-pc-windows-msvc)
-✓ runtime lib      C:\Users\me\AppData\Local\velt\toolchains\0.1.1\lib\velt_rt.lib
-✓ std              C:\Users\me\AppData\Local\velt\toolchains\0.1.1\std
-✓ linker           bundled C:\Users\me\AppData\Local\velt\toolchains\0.1.1\lib\velt\lld.exe (kit …\lib\targets\x86_64-pc-windows-msvc)
-✓ other targets    none (`velt target add <triple>` to cross-compile)
-✓ wasm linker      C:\Users\me\AppData\Local\velt\toolchains\0.1.1\lib\velt\lld.exe
-✓ clang            C:\Program Files\LLVM\bin\clang.exe
-✓ debugger scripts C:\Users\me\AppData\Local\velt\share\velt\lldb\velt_lldb.py
-✓ velt home        registry C:\Users\me\.velt\registry, cache C:\Users\me\.velt\cache
-✓ toolchain        0.1.1 (the default); launcher C:\Users\me\AppData\Local\velt\bin\velt.exe, default 0.1.1
-✓ hello (debug)    built with Cranelift and ran
-✓ hello (release)  built with LLVM and ran
+✓ velt              velt 0.7.0 (879e1d9e x86_64-unknown-linux-gnu)
+✓ runtime lib       /home/me/.velt/toolchains/0.7.0/lib/libvelt_support.a
+✓ std               /home/me/.velt/toolchains/0.7.0/std
+✓ linker            bundled /home/me/.velt/toolchains/0.7.0/lib/velt/lld (kit …/lib/targets/x86_64-unknown-linux-gnu)
+✓ other targets     none (`velt target add <triple>` to cross-compile)
+✓ wasm linker       /home/me/.velt/toolchains/0.7.0/lib/velt/lld
+✓ clang             /home/me/.velt/cache/zig/0.17.1/zig-x86_64-linux-0.17.1/zig (zig 0.17.1, clang 22.1.8): the pinned zig's clang; $VELT_CLANG names another
+✓ zig               /home/me/.velt/cache/zig/0.17.1/zig-x86_64-linux-0.17.1/zig (0.17.1)
+✓ debugger scripts  /home/me/.velt/toolchains/0.7.0/share/velt/lldb/velt_lldb.py
+✓ velt home         registry https://registry.veltpm.com, cache /home/me/.velt/cache
+✓ toolchain         0.7.0 (the default); launcher /home/me/.velt/bin/velt, default 0.7.0
+✓ hello (debug)     built with Cranelift and ran
+✓ hello (release)   built with LLVM and ran
+
+all required checks passed
 ```
 
 ## Shell completions
@@ -696,6 +702,12 @@ velt completions powershell >> $PROFILE                # PowerShell
 - Diagnostics go to stderr as `path:line:col: error: message` ([Diagnostics](/docs/reference/diagnostics/)).
 - A program that panics prints `panic: <message> at <path>:<line>:<col>` and exits with 101; an
   uncaught error prints `Uncaught <Type>: <message> at <location>` and exits with 1.
+- Files are named so that a built program doesn't tell where it was built: your own as you gave
+  them or from the package's root, a dependency's with its name and version
+  (`picky-0.1.0/src/lib.velt:3:5`), the standard library's as `std/…`. Programs started by
+  `velt run`, `velt dev` and `velt test` print paths you can open instead.
+  `import.meta.url`, `filename` and `dirname` are absolute, as in Node, so a program that uses
+  them holds the directory it was built in.
 - Usage errors exit with 2 and suggest the closest command or option
   (``did you mean `velt build`?``). An internal compiler error exits with 101.
 - Colors are on when the output is a terminal. `NO_COLOR=1` turns them off, `CLICOLOR_FORCE=1`
@@ -708,10 +720,10 @@ velt completions powershell >> $PROFILE                # PowerShell
 | `VELT_STD` | standard library directory |
 | `VELT_SHARE` | directory of the debugger scripts (`<it>/lldb/velt_lldb.py`; default `<prefix>/share/velt`) |
 | `VELT_HOME` | package manager home (default `~/.velt`: `cache/`, `registry/`) |
-| `VELT_REGISTRY` | package registry: a directory (default `$VELT_HOME/registry`) or an `http(s)://` URL |
-| `VELT_REGISTRY_TOKEN` | a registry token sent to every registry server, overriding the tokens `velt login` stored (for CI) |
+| `VELT_REGISTRY` | package registry: an `http(s)://` URL or a directory (default `https://registry.veltpm.com`) |
+| `VELT_REGISTRY_TOKEN` | the token of the registry `VELT_REGISTRY` names, overriding the one `velt login` stored (for CI). It is sent to no other registry |
 | `VELT_CA_FILE` | PEM file of extra CA certificates to trust for `https://` registries |
-| `VELT_CLANG` | clang for the LLVM backend; final: no other is tried (default on macOS: the newest of Homebrew's and those on `PATH`, then `/usr/bin/clang`; elsewhere `PATH`, then the standard LLVM install: [Which clang](/docs/tooling/platforms/#which-clang)) |
+| `VELT_CLANG` | the clang for release builds, in place of the one Velt downloads; no other is tried ([Which clang](/docs/tooling/platforms/#which-clang)) |
 | `VELT_CLANG_PROBE_LIMIT_MS` | how long a clang candidate may take to answer `--version` before it is passed over (default 30000) |
 | `VELT_JOBS` | number of threads a debug build compiles with (default: the machine's available parallelism); the output doesn't depend on it |
 | `VELT_GENERATOR_TIMEOUT` | seconds one run of the source generators may take before it is stopped and reported (default `30`; decimals allowed; `0`: no limit; a value that isn't a number warns and uses the default) |
@@ -726,23 +738,22 @@ velt completions powershell >> $PROFILE                # PowerShell
 | `VELT_BUILD_STAMP` | `off`: compile even when no input changed since the last build of the same output, and run every test file |
 | `VELT_CACHE_WARM` | `off`: installing a toolchain does not warm the build cache (nor does CI, `CI` set) |
 | `VELT_STD_OBJECT` | `1`: release builds link std functions compiled once in the build cache (experimental; [build cache](#build-cache)) |
-| `VELT_RT_LIB` | runtime library (default: next to `velt`, or `<prefix>/lib` when installed) |
-| `VELT_RT_LINK` | `static`: debug builds link the static runtime instead of the shared one ([Platforms](/docs/tooling/platforms/)) |
+| `VELT_SUPPORT_LIB` | the library every program links, `libvelt_support.a` or `velt_support.lib` (default: next to `velt`, or `<prefix>/lib` when installed) |
+| `VELT_DEBUG_STD` | `1`: a debugger shows the variables of the standard library's functions too ([Debugging](/docs/tooling/debugging/)) |
 | `VELT_NATIVE_FROM_SOURCE` | `1`: build a package's native library from source when no prebuilt one exists, also for a git dependency ([native packages](/docs/book/native-packages/)) |
-| `VELT_ZIG` | the zig that builds C `sources` and checks C headers, instead of the pinned one velt downloads on first use ([`velt native`](#velt-native)) |
+| `VELT_ZIG` | a zig 0.17.1 on this machine, in place of the one Velt downloads: for release builds, for C `sources` and for C headers ([`velt native`](#velt-native)) |
 | `VELT_DEV_POLL`, `VELT_DEV_DEBUG_INFO`, `VELT_DEV_STOP_GRACE_MS` | `velt dev`: check files by polling, turn off JIT debug info (`0`), how long a stopped program may finish in-flight work in milliseconds (default 1500) ([`velt dev`](/docs/tooling/dev/)) |
 | `VELT_INSTALL_BASE_URL` | the repository whose releases the launcher, `velt toolchain install`, `velt target add` and the installers download from (default `https://github.com/velt-lang/velt`) |
 | `VELT_TOOLCHAIN` | the toolchain the launcher runs for this command: a version or a linked name, overriding the package's `velt` field ([`velt toolchain`](#velt-toolchain)) |
 | `VELT_TOOLCHAIN_AUTO_INSTALL` | `0`: the launcher fails instead of installing a missing version |
 | `VELT_INSTALL_PUBLIC_KEY` | the Ed25519 keys (64 hex digits each, separated by commas) release signatures (`SHA256SUMS.sig`, `releases.json.sig`) are checked with, instead of the velt release keys: for the releases of another build |
-| `VELT_LINKER` | `bundled`: link with the toolchain's lld and link kit, an error if it has none; `system`: the system linker (`link.exe`, `cc`); a path: that linker program, given the system linker's arguments; default: the bundled linker when the toolchain has it ([Platforms](/docs/tooling/platforms/#the-bundled-linker)) |
+| `VELT_LINKER` | `bundled`: link with the toolchain's lld and link kit, an error if it has none; `system`: the system linker (`link.exe` or `lld-link` on Windows, `cc` on Linux, `ld` on macOS); a path: that linker program, given the system linker's arguments; default: the bundled linker when the toolchain has it ([Platforms](/docs/tooling/platforms/#the-bundled-linker)) |
 | `VELT_LLVM_BIN` | directory with LLVM's `opt` and `llc`, for WebAssembly |
 | `VELT_WASI_SYSROOT` | wasi-libc directory, for `wasm32-wasip1` |
 | `VELT_WASM_RUNNER` | program that runs `wasm32-wasip1` modules for `velt run` (default: wasmtime) |
 | `VELT_THREADS` | number of runtime worker threads (default: one per core) |
 | `VELT_RESCUE` | `0`: the runtime never serves a worker that makes no progress (its timers, sockets and waiting tasks) from another one, and starts no spare workers. Together with `VELT_THREADS=1`, a program's work then doesn't depend on how its threads are scheduled; with more workers, tasks still move to sleeping ones. For counting instructions only ([task placement](/docs/std/task/#task-placement)) |
 | `MIMALLOC_*` | the allocator's options ([mimalloc](https://microsoft.github.io/mimalloc/environment.html)); Velt programs commit memory as they use it (`MIMALLOC_ARENA_EAGER_COMMIT=0`), which keeps a multi-threaded program's resident memory near what its data needs; `MIMALLOC_ARENA_EAGER_COMMIT=1` commits arenas up front (on Linux with transparent huge pages, each worker then makes 2 MiB resident at once) |
-| `VELT_SCHEDULER` | Unset or `velt` (the default): the runtime's own scheduler. Work stays on the worker that made it, and another worker is taken on when a worker's input (tasks woken by sockets, timers or other threads) has waited 200 µs or more on average over 10 ms, or the worker was awake for 95 % of those 10 ms with input waiting; a task woken by another task runs next on the waker's worker; a worker that runs out of work runs input waiting on another awake one, and one that makes no progress for 2 ms (a long computation, or the OS took it off its core) has its sockets, timers and half of its queue served by another. TCP, the [HTTP server](/docs/packages/http-server/), WebSockets, [PostgreSQL](/docs/packages/postgres/) over TCP, [Redis](/docs/packages/redis/) and timers run on it natively, the rest (files, processes, `fetch`, UDP, DNS) on a small tokio runtime beside it. `stealing`: tokio's work-stealing scheduler (idle workers take tasks from busy ones). `per-core`: one tokio event loop per worker; a task never moves after its first poll, so a CPU-bound task delays everything on its worker. |
 | `MACOSX_DEPLOYMENT_TARGET` | oldest macOS a program runs on (default and minimum: 11.0 on arm64, 10.12 on x86_64) |
 | `NO_COLOR` | disable colored output |
 | `CLICOLOR_FORCE` | force colored output |

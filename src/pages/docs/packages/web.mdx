@@ -1,6 +1,6 @@
 ---
 title: "velt/net/http/router"
-description: "A reference router and middleware on http-server: routes with parameters, sub-apps, typed per-request variables, CORS, logging, rate and body limits, compression, static files."
+description: "A reference router and middleware on the HTTP server: routes with parameters, sub-apps, typed per-request variables, CORS, logging, rate and body limits, compression, static files."
 layout: "docs"
 category: "Packages"
 order: 50
@@ -19,26 +19,15 @@ per-request variables, error and not-found handlers, and the middleware `cors`, 
 <Callout kind="warn" title="A reference package">
 `velt/net/http/router` is held to full quality, but it is a reference: read it as the guide to building a
 framework on `velt/net/http/server`. Its API may change until it is promoted to a supported framework.
-Its [README](https://github.com/velt-lang/velt/blob/v0.6.0/packages/web/README.md) is the full
+Its [README](https://github.com/velt-lang/velt/blob/main/packages/http-router/README.md) is the full
 API; this page gives the shape and what to watch for.
 </Callout>
 
 ## Adding it to a program
 
-Like the other [official packages](/docs/packages/), `velt/net/http/router` lives in the Velt repository's
-`packages/`. Depend on it, and on `velt/net/http/server`, from there:
-
-```ts ignore title="package.velt"
-import type { Package } from "velt/package";
-
-export const pkg: Package = {
-  name: "app",
-  version: "0.1.0",
-  dependencies: {
-    "velt/net/http/server": { git: "https://github.com/velt-lang/velt", tag: "v0.7.0", path: "packages/http-server" },
-    "velt/net/http/router": { git: "https://github.com/velt-lang/velt", tag: "v0.7.0", path: "packages/http-router" },
-  },
-};
+```sh
+velt add velt/net/http/server
+velt add velt/net/http/router
 ```
 
 ## An app
@@ -47,11 +36,11 @@ export const pkg: Package = {
 import { serve } from "velt/net/http/server";
 import { App, cors, logger } from "velt/net/http/router";
 
-struct Vars {
-  user: string;
+class Vars {
+  user = "anonymous";
 }
 
-const app = new App<Vars>(() => ({ user: "anonymous" }));
+const app = new App<Vars>(() => new Vars());
 app.use(logger());
 app.use(cors());
 app.around(async (c, next) => {
@@ -65,7 +54,8 @@ const handler = app.handler();
 await serve({ port: 8080 }, (req: Request) => handler(req));
 ```
 
-`App<V>` takes a function that makes each request's variables (`c.vars`), typed by `V`.
+`App<V>` takes a function that makes each request's variables (`c.vars`), typed by `V`: a class, as
+middleware changes them.
 `app.handler()` builds the routes and middleware once and gives a plain
 `(req: Request) => Promise<Response>` for `serve`.
 

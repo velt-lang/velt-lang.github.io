@@ -11,6 +11,7 @@
 
 /** Old std guide page → new page, both as /docs/std/<slug>/ slugs or absolute paths. */
 const STD_GUIDES: Record<string, string> = {
+    db: '/docs/packages/',
     arena: 'mem/arena',
     bigint: 'math/bigint',
     channel: 'sync/channel',
@@ -46,6 +47,7 @@ const STD_GUIDES: Record<string, string> = {
  * (`collections/deque`) goes to the module's page.
  */
 const STD_API: Record<string, string> = {
+    db: '/docs/packages/',
     arena: 'mem',
     bigint: 'math',
     channel: 'sync',

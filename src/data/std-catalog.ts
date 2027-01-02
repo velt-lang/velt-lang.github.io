@@ -32,7 +32,6 @@ export const CATEGORIES: Category[] = [
     },
     {
         id: 'data', title: 'Data & formats', blurb: 'Rows, JSON, CSV', modules: [
-            ['db', 'Typed rows from any row source, for database drivers.'],
             ['encoding/json', 'JSON values. JSON.parse<T> is built in.'],
             ['encoding/csv', 'RFC 4180 parse and stringify.'],
             ['encoding', 'Base64, hex and UTF-8.'],
@@ -128,7 +127,7 @@ export const CATEGORIES: Category[] = [
  */
 export const PACKAGES: [pkg: string, line: string, href: string][] = [
     ['velt/net/http/server', 'An HTTP/1.1 and HTTP/2 server with web-standard Request and Response handlers.', '/docs/packages/http-server/'],
-    ['velt/db/sqlite', 'Embedded SQLite close to better-sqlite3, and an engine written in Velt.', '/docs/packages/sqlite/'],
+    ['velt/db/sqlite', 'Embedded SQLite close to better-sqlite3.', '/docs/packages/sqlite/'],
     ['velt/db/postgres', 'A PostgreSQL client close to node-postgres.', '/docs/packages/postgres/'],
     ['velt/db/redis', 'A Redis client close to ioredis: pipelines, transactions, pub/sub.', '/docs/packages/redis/'],
     ['velt/net/http/router', 'A reference router and middleware on the HTTP server (its API may change).', '/docs/packages/web/'],

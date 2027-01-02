@@ -1,6 +1,6 @@
 ---
 title: "velt/db/sqlite"
-description: "Embedded SQLite with a synchronous API close to better-sqlite3, and a read-only SQLite engine written in Velt (sqlite/engine)."
+description: "SQLite inside your program, with an API close to better-sqlite3: typed rows, transactions, SQL functions in Velt, backups."
 layout: "docs"
 category: "Packages"
 order: 20
@@ -11,54 +11,26 @@ import { Callout } from '@/components/mdx';
 
 # velt/db/sqlite
 
-Embedded SQLite, the real SQLite engine (3.53.2) built with the package and called through
-[`declare c`](/docs/reference/c-interop/) from plain Velt, with an API close to better-sqlite3. The package also holds a SQLite engine written in
-Velt, [`sqlite/engine`](#the-engine-written-in-velt), which reads databases today.
-
-```ts
-import { open, Database, Statement, Transaction, RunResult, OpenOptions, SqliteError } from "velt/db/sqlite";
-import { openDatabase } from "velt/db/sqlite/engine";
-```
+SQLite itself (3.53.2), inside your program, with an API close to better-sqlite3. No system library is
+needed, and every platform gets the same SQLite.
 
 ## Adding it to a program
 
-There is no public package registry yet. Depend on the package in the Velt repository, from git
-or from a local checkout, in `package.velt`:
-
-```ts ignore title="package.velt"
-import type { Package } from "velt/package";
-
-export const pkg: Package = {
-  name: "app",
-  version: "0.1.0",
-  dependencies: {
-    "velt/db/sqlite": { git: "https://github.com/velt-lang/db", branch: "main", path: "packages/sqlite" },
-    // Or a local checkout of the repository:
-    // "velt/db/sqlite": { path: "../db/packages/sqlite" },
-  },
-  // The package calls C, so the program allows it: with the repository for a git dependency,
-  // or by name (`allowNative: ["velt/db/sqlite"]`) for a path one.
-  allowNative: [{ name: "velt/db/sqlite", git: "https://github.com/velt-lang/db" }],
-};
+```sh
+velt add velt/db/sqlite
 ```
 
-The package's `native/` directory holds SQLite's amalgamation (`sqlite3.c` and `sqlite3.h`,
-3.53.2 as released), which `velt` compiles with the package using the pinned zig: no system
-`libsqlite3` is needed, and every platform gets the same SQLite. A path dependency builds it the
-first time, into `packages/sqlite/target/velt-native/`, and again when it changes; the first build
-downloads zig once (about 55 MB, or the one `VELT_ZIG` names) and compiles SQLite once, and later
-builds reuse it. A git dependency builds it only when you allow that with
-`VELT_NATIVE_FROM_SOURCE=1`, since it compiles code it fetched. A package published to a registry
-carries a prebuilt library for each target, and then compiles nothing
-([packages with native code](/docs/tooling/packages/#packages-with-native-code)). `velt run` and
-debug builds link the library as a shared library; `velt build --release` links it statically.
+It calls a C library, so the program allows it in `package.velt`:
 
-SQLite is built with these options: FTS3 and FTS5, R-Tree, STAT4, DBSTAT, column metadata, JSON,
-foreign keys on by default, and `SQLITE_THREADSAFE=1` with each connection opened
-`SQLITE_OPEN_NOMUTEX` (the driver keeps one thread in a connection at a time).
-`velt check` lists the package with its two C libraries, `c` and `sqlite3` (built from
-`native/sqlite3.c`), both checked against their headers, and its places of unsafe code
-([what a program trusts](/docs/tooling/packages/#what-a-program-trusts)).
+```ts ignore title="package.velt"
+allowNative: ["velt/db/sqlite"],
+```
+
+The package comes with SQLite built for your machine. From a
+[git dependency](/docs/tooling/packages/#git-dependencies) or a directory, Velt compiles it once from
+the sources in the package; for a git dependency that needs `VELT_NATIVE_FROM_SOURCE=1`.
+
+Full-text search (FTS5), R-Tree and JSON are built in, and foreign keys are on by default.
 
 ## A first database
 
@@ -100,7 +72,8 @@ default creates, the database. `path` is a file, `":memory:"` (a private in-memo
 |---|---|---|
 | `readonly` | `false` | open read-only |
 | `fileMustExist` | `false` | throw `SQLITE_CANTOPEN` instead of creating the file |
-| `timeout` | 5000 | busy timeout in milliseconds |
+| `timeout` | 5000 | how long to wait for another connection's lock, in milliseconds |
+| `statementTimeout` | no limit | how long one call may take, in milliseconds ([Stopping a call](#stopping-a-call)) |
 | `wal` | `false` | `journal_mode = WAL` |
 
 A `Database` is a handle: pass it around and capture it in handlers and tasks. Its methods:
@@ -127,14 +100,12 @@ A `Statement` runs with or without parameters:
 | `run()` | `runWith(params)` | `RunResult { changes, lastInsertRowid }` |
 | `get<T>()` | `getWith<T>(params)` | the first row, or `null` |
 | `all<T>()` | `allWith<T>(params)` | every row |
+| `iterate<T>()` | `iterateWith<T>(params)` | the rows one at a time, for `for…of` |
 
 `T` is usually inferred from the annotation (`const u: User | null = s.getWith(…)`). A statement
 releases itself when dropped; `close()` releases it at once (later calls throw `SQLITE_MISUSE`).
 
 ### Parameters
-
-Parameters bind as their `JSON.stringify` text would; [velt/db](/docs/std/db/)'s `writeParams`
-hands numbers, strings, bools, `null` and `u8[]` to SQLite directly, without making the text.
 
 - An object binds `:name`, `@name` and `$name` by field name. Extra fields are ignored; a missing
   one throws `SQLITE_RANGE`.
@@ -145,24 +116,44 @@ hands numbers, strings, bools, `null` and `u8[]` to SQLite directly, without mak
 
 ### Rows
 
-Rows are decoded by velt/db's `readRows` (as `JSON.parse<T>` would decode them), so a column
-fills the field with the same name; rename with `AS`.
+A column fills the field with the same name; rename with `AS`.
 
 | SQLite | Velt field |
 |---|---|
 | INTEGER | integer types (exact for all of i64), `f64` |
 | REAL | `f64` |
-| TEXT | `string` |
+| TEXT | `string`, a string enum, a union of string literals |
 | BLOB | `u8[]` |
-| NULL | `T \| null` |
+| a column declared `JSON` | an object, an array, a `Record` or a `JsonValue`, parsed |
+| NULL | `T \| null`; a field `a?: T` is left out |
 
-A row that doesn't fit `T` throws `SQLITE_MISMATCH`. SQLite has no boolean type: a column
+A row that doesn't fit `T` throws `SQLITE_MISMATCH`, and the message names the column:
+`column "id": expected i64 (row 0)`. SQLite has no boolean type: a column
 declared `BOOLEAN` decodes into a `bool` field, but a 0/1 from an expression needs an integer
 field.
 
+When you don't know the columns beforehand, read a row as a tuple, or as an array of `SqlValue`
+(`null | i64 | f64 | string | u8[]`). `columns()` gives their names:
+
+```ts
+import { open, SqlValue } from "velt/db/sqlite";
+
+const db = open(":memory:");
+const query = db.prepare("SELECT 1 AS id, 'Ann' AS name");
+console.log(query.columns().map((c) => c.name)); // [ 'id', 'name' ]
+for (const row of query.iterate<SqlValue[]>()) {
+  console.log(row); // [ 1, 'Ann' ]
+}
+const pair: [i64, string] | null = db.prepare("SELECT 2, 'Bob'").get();
+console.log(pair?.[1]); // Bob
+db.close();
+```
+
+`iterate` reads each row when the loop asks for it, so a large result never has to fit in memory.
+
 ## Transactions
 
-`transaction(fn)` (`fn: () => T throws E`) runs `fn` in a transaction, commits after `fn` returns
+`transaction(fn)` (`fn: () => T`) runs `fn` in a transaction, commits after `fn` returns
 and returns its result. If `fn` throws, or any operation on the connection failed in the meantime
 (even one `fn` caught), it rolls back and throws that error: the transaction is all-or-nothing.
 Nested calls use savepoints: a failed inner transaction undoes only its own work, and the outer
@@ -180,8 +171,12 @@ try {
     return 0;
   });
 } catch (e) {
-  console.log(e.code); // SQLITE_CONSTRAINT_UNIQUE: neither row was inserted
+  if (e instanceof SqliteError) {
+    console.log(e.code); // SQLITE_CONSTRAINT_UNIQUE
+  }
 }
+const left: [i64] | null = db.prepare("SELECT count(*) FROM users").get();
+console.log(left?.[0]); // 0
 ```
 
 `begin()` returns a `Transaction` (a savepoint when one is already open) with `commit()` and
@@ -204,91 +199,50 @@ if (overdrawn(db)) {
 `"SQLITE_MISMATCH"` (a row that doesn't fit `T`) or `"SQLITE_MISUSE"` (a closed handle, several
 statements passed to `prepare`).
 
-## The engine written in Velt
+## SQL functions in Velt
 
-<Callout kind="info" title="In development">
-`sqlite/engine` reads databases today: `SELECT` only. `INSERT`, `UPDATE`, `DELETE` and DDL come
-next; the driver above will move onto it once it writes.
-</Callout>
-
-`sqlite/engine` runs queries over a SQLite database file with no C library: the file format, the
-SQL parser, the planner and the execution are Velt. Answers are SQLite's, value for value: type
-affinity, collations, NULL rules, integer overflow to REAL and the text form of REAL values are
-kept, and tests and a differential fuzzer compare it with C SQLite. Rows a query does not order
-come in the order SQLite's plan gives them where this engine picks the same plan; where SQLite's
-cost model would pick another plan they can come in another order.
+`function(name, fn)` makes a Velt function one that SQL can call on this connection, and
+`aggregate` one like `sum`:
 
 ```ts
 import { open } from "velt/db/sqlite";
-import { openDatabase } from "velt/db/sqlite/engine";
 
-struct Post {
-  id: i64;
-  title: string;
-  likes: i64;
+const db = open(":memory:");
+db.exec("CREATE TABLE marks (name TEXT, mark REAL)");
+db.exec("INSERT INTO marks VALUES ('Ann', 4), ('ann', 9), ('Bob', 5)");
+db.function("folded", (s: string) => s.toLowerCase(), { deterministic: true });
+db.aggregate("longest", {
+  start: () => "",
+  step: (longest: string, name: string) => name.length > longest.length ? name : longest,
+  result: (longest: string) => longest,
+});
+for (const [name, sum] of db.prepare("SELECT folded(name), sum(mark) FROM marks GROUP BY 1").iterate<[string, f64]>()) {
+  console.log(name, sum); // ann 13, bob 5
 }
-
-// Written by C SQLite, read by the Velt engine.
-const c = open("blog.db");
-c.exec(`
-  CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY, title TEXT);
-  CREATE TABLE IF NOT EXISTS likes (post_id INTEGER);
-  CREATE INDEX IF NOT EXISTS likes_post ON likes (post_id);
-`);
-c.close();
-
-const db = openDatabase("blog.db");
-const top: Post[] = db
-  .prepare(`SELECT p.id, p.title, (SELECT count(*) FROM likes l WHERE l.post_id = p.id) AS likes
-            FROM posts p ORDER BY likes DESC, p.id LIMIT ?`)
-  .allWith([10]);
-for (const p of top) {
-  console.log(p.id, p.title, p.likes);
-}
+const longest: [string] | null = db.prepare("SELECT longest(name) FROM marks").get();
+console.log(longest?.[0]); // Ann
+db.close();
 ```
 
-- `openDatabase(path): Database` reads the file into memory; `new Database(bytes)` takes the
-  bytes of a database file. A file that is not a database throws `SQLITE_CORRUPT`, a missing one
-  `SQLITE_CANTOPEN`.
-- `Database.prepare(sql): Statement` parses and plans one `SELECT` (a trailing `;` is fine).
-  Plans are cached by their text (the 200 used last). SQL the engine can't run yet fails here,
-  with a message naming it.
-- `Statement` reads rows as the driver's does: `all<T>()`, `get<T>()` (stops after the first
-  row), `allWith<T>(params)`, `getWith<T>(params)`, with the same row decoding (through velt/db's
-  `readRows`, straight from the engine's values) and the same parameters (`?`, `?NNN`, `:name`,
-  `@name`, `$name`). It also has `columns(): string[]`, `values()` and `valuesWith(params)`
-  (every value as a `Val`, whose storage class is one of `NULL`, `INTEGER`, `REAL`, `TEXT`,
-  `BLOB`; `quote(v)` prints one as an SQL literal), and `plan(): string[]`, how each FROM item
-  is read, in the words of SQLite's `EXPLAIN QUERY PLAN`
-  (`SEARCH posts USING INTEGER PRIMARY KEY (rowid=?)`).
-- Errors are the driver's `SqliteError`, so one `catch` handles both, with SQLite's messages
-  (`no such column: x`, `misuse of aggregate: count()`).
+- `deterministic` says the function gives the same result for the same arguments, so SQLite may use
+  it in an index.
+- `directOnly` keeps it from the SQL that a database file brings along (views, triggers). Set it on
+  every function that does or tells something, when the program opens files it didn't make.
+- An error the function throws ends the statement and is thrown there. It can't use the same
+  connection, and what it collects belongs in a `shared` value.
 
-**What runs:** `SELECT` with joins (inner, cross, `LEFT`, `USING`, `NATURAL`), `WHERE`,
-`GROUP BY`, `HAVING`, `DISTINCT`, `ORDER BY` (with `NULLS FIRST`/`LAST` and collations),
-`LIMIT` and `OFFSET`; views; subqueries in FROM, scalar, `IN (SELECT …)`, `EXISTS` and correlated
-ones; `WITH` and `WITH RECURSIVE`; `UNION`, `UNION ALL`, `INTERSECT`, `EXCEPT`; `VALUES`. Every
-operator, `CASE`, `CAST`, `COLLATE` (BINARY, NOCASE, RTRIM), `LIKE … ESCAPE`, `GLOB`, `BETWEEN`,
-`IS [NOT] DISTINCT FROM`. The core text and number functions, `printf`, the date and time
-functions with SQLite's modifiers (but `localtime` and `utc`), the aggregates with `DISTINCT`
-and `FILTER`, and window functions (`row_number`, `rank`, `lag`, `lead`, `first_value`, the
-aggregates over a window, …) with `PARTITION BY`, `ORDER BY`, `ROWS` and `GROUPS` frames.
+## Backups and databases as bytes
 
-**Not yet** (an error at `prepare`): statements other than `SELECT`, `RIGHT` and `FULL` joins,
-`RANGE` frames with a `PRECEDING` or `FOLLOWING` offset, `ORDER BY` inside an aggregate, the
-math functions (`sqrt`, `pow`, `floor`, …), JSON functions and operators, `random()`, tables
-`WITHOUT ROWID`, table-valued functions and row values.
+- `db.backup(path, { pages?, progress? })` copies the whole database to a file while other tasks go
+  on using it.
+- `db.serialize()` gives the database as the bytes of a file, and `deserialize(bytes)` opens such
+  bytes as a database in memory.
 
-**How it runs:** `prepare` compiles the statement into closures, not bytecode. Each FROM item
-becomes a loop over a b-tree cursor, read through its cheapest path given the WHERE and ON terms:
-a rowid lookup or range, an index (with equalities on its leading columns and a range on the
-next), a covering index, or a full scan. An `ORDER BY` that an index already gives needs no sort,
-and `LIMIT` then stops the loops early. Columns are decoded from the record only when read.
+## Stopping a call
 
-## Testing it
-
-The package's tests (`velt test` in `packages/sqlite`) need nothing but the package: they open
-`:memory:` databases and temporary files.
+`open(path, { statementTimeout: 500 })` limits every call of a connection to 500 ms, and
+`db.prepare(sql, { statementTimeout: 5000 })` sets another limit for one statement. `db.interrupt()`,
+from another task, stops what is running. Either way the call throws `SQLITE_INTERRUPT`.
 
 <Callout kind="info" title="Not available on WebAssembly">
 The driver calls SQLite's C library, which a WebAssembly build can't use.

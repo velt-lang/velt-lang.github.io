@@ -6,14 +6,10 @@ category: "Tooling"
 order: 40
 ---
 
-import { Callout } from '@/components/mdx';
-
 # `package.velt`
 
 Every package has a `package.velt` at its root: the manifest, written in Velt. `velt new` and
 `velt init` write one.
-
-<Callout title="Coming from 0.5">The manifest used to be `package.vlt`. It is no longer read: rename it to `package.velt` (the error says so), and your `.vlt` source files to `.velt`.</Callout>
 
 ```ts ignore
 import type { Package } from "velt/package";
@@ -21,7 +17,7 @@ import type { Package } from "velt/package";
 export const pkg: Package = {
   name: "hello",
   version: "0.1.0",
-  velt: "0.1",                  // the velt versions that build it: the newest 0.1.x
+  velt: "0.7",                  // the velt versions that build it: the newest 0.7.x
   dependencies: {
     json: "1.2",                // registry package, semver requirement
     http: { version: "0.3" },   // object form
@@ -63,17 +59,21 @@ file and reports these errors without building anything.
 
 ## `name`, `version`, `description`, `keywords`, `entry`
 
-- `name`: lowercase letters and digits, starting with a letter, with single `-` or `_` between
-  words (`text-kit`, `text_kit`; not `text--kit`, `text_-kit` or `textkit-`). Names that differ
-  only in `-` versus `_` count as the same in a registry. `velt` and `std` are reserved for the
-  standard library (its modules are `velt/…`), as a package name and as a dependency's name
-  (``the package name `velt` is reserved for the standard library``), and so are names whose
-  first word is `rt`, `sig` or `native` (`rt`, `rt-str`) because a
-  package's native functions are named `velt_<name>__…` and those prefixes are Velt's own
-  (`velt_rt_…` is the runtime).
-- A name can also be scoped, as on npm: `@scope/name`, each part lowercase words as above
-  (`@sigx/server-renderer`). Registries hold unscoped packages only, so a package with a scoped
-  name is a local (`path`) dependency of others, and can't have [`native`](#native) code yet.
+- `name`: what others import and install the package by: one or more **segments** joined by `/`,
+  such as `textkit`, `acme/auth` or `acme/auth/jwt`.
+  - A segment is lowercase letters and digits, with single `-` or `_` between words (`text-kit`, not
+    `text--kit`). The first starts with a letter; a later one may start with a digit, and has a
+    letter in it (`acme/3d`).
+  - A name has at most 128 characters. Names that differ only in `-` and `_` count as the same in a
+    registry.
+  - The first segment is the name's **root**. On a registry a root belongs to whoever published
+    under it first ([Who owns a name](/docs/tooling/packages/#who-owns-a-name)).
+  - `velt` and `std` alone are reserved, and so is everything under `std/`. Names of Windows
+    devices (`con`, `nul`) can't be a segment.
+  - The program a package builds is called by the last segment: `acme/tool` builds
+    `target/velt/tool`, and `velt new acme/tool` makes the directory `tool/`.
+  - An npm name (`@scope/name`) works for a package others depend on by `path`, `git` or `url`. A
+    registry takes none, and the package can't have [`native`](#native) code.
 - `version`: a semantic version.
 - `description`: one line about the package, shown by `velt search` and registry listings: at most
   300 characters, no line breaks, no surrounding whitespace.
@@ -125,16 +125,14 @@ a requirement that names one (`"0.2.0-rc.1"`). Leave the field out to build with
 
 ## `dependencies`
 
-`import … from "json"` and `"json/sub"` resolve through `dependencies`: the dependency's
-`src/lib.velt`, or `src/sub.velt` / `src/sub/index.velt` (or `.ts`, `.tsx`, tried like a relative
-import's files). Standard library imports (`"velt/x"`)
-and relative imports (`"./x"`) never do. Names that aren't identifiers are quoted
+`import … from "acme/auth"` is the module `src/lib.velt` of the dependency `acme/auth`, and
+`"acme/auth/session"` its `src/session.velt` ([which package an import
+names](/docs/reference/modules/#which-package-an-import-names)). Only the package's own
+`dependencies` count, not those of its dependencies. Names that aren't identifiers are quoted
 (`"my-lib": "1.0"`, `"@sigx/reactivity": { path: "../reactivity" }`; a scoped dependency needs
 a `path`, `git` or `url`). `{ git: "https://…", branch: "main", path: "packages/x" }` takes the package
 from a git repository ([git dependencies](/docs/tooling/packages/#git-dependencies)): a Velt package, or an
-npm package (or a whole workspace of them) compiled from its TypeScript sources. The official packages (`velt/db/sqlite`, `velt/db/postgres`, `velt/db/redis`, `velt/net/http/server`) come this way or by
-`path` ([official packages](/docs/tooling/packages/#official-packages)).
-`{ url, sha256, strip?, path?, version? }` takes it from a release archive
+npm package (or a whole workspace of them) compiled from its TypeScript sources. `{ url, sha256, strip?, path?, version? }` takes it from a release archive
 ([release archives](/docs/tooling/packages/#release-archives)):
 
 - `url`: a `.tar.gz` or `.zip` at an `https` URL (the scheme in lowercase). Plain `http` is
@@ -262,7 +260,7 @@ it in [`allowNative`](#allownative).
 
 ```ts ignore
 allowNative: [
-  "sqlite",                                                                // the registry, or a local path
+  "velt/db/sqlite",                                                                // the registry, or a local path
   { name: "llama", git: "https://github.com/o/llama" },                   // that repository, any commit
   { name: "duck", url: "https://github.com/o/duck/releases/download/" },  // archives under that prefix
 ],
@@ -304,8 +302,6 @@ allow it in package.velt, if you trust it: allowNative: ["velt/db/sqlite"]
 When `velt check` passes, it ends with what the list allows: each package's C libraries, whether
 it has a Rust crate, and each piece of its unsafe code by file and line
 ([what a program trusts](/docs/tooling/packages/#what-a-program-trusts)).
-
-<Callout title="Coming from 0.5">A program that uses `velt/db/sqlite` or `velt/db/postgres` lists it here: `allowNative: ["velt/db/sqlite"]`. Then run `velt install` once, since `velt.lock.json` records the list. `velt/db/redis` has no native code and needs no entry.</Callout>
 
 ## `build`
 
@@ -385,15 +381,22 @@ lint: {
 },
 ```
 
-## `registry`
+## `registry` and `registries`
 
 ```ts ignore
 registry: "https://registry.example.com",
+registries: { acme: "https://packages.acme.example" },
 ```
 
-A root package's `registry` URL, or `VELT_REGISTRY` set to an `http(s)://` URL (which takes
-precedence), replaces the local registry directory for `velt add`, `velt install` and
-`velt publish` ([Registries](/docs/tooling/packages/#registries)).
+- `registry` is where the project's packages come from, and where `velt publish` sends this one.
+  Without it, that is the public registry, [registry.veltpm.com](https://registry.veltpm.com).
+  `VELT_REGISTRY`, when set, is used in its place.
+- `registries` gives a root a registry of its own: `acme` and every `acme/…` package, also one that
+  only a dependency asks for, come from there and nowhere else. `registry` and `VELT_REGISTRY` don't
+  change that. So a public package of the same name can't take the place of your own.
+
+Only those of the project's own `package.velt` apply, or of its `velt.workspace.velt`: a member
+of a workspace leaves them out ([Registries](/docs/tooling/packages/#registries)).
 
 ## Other tools
 

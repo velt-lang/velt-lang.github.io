@@ -399,9 +399,9 @@ console.log(s.ends[1].x, s.length); // 3 5
 | Specifier | Resolves to |
 |---|---|
 | `"./file"`, `"../dir/file"` | relative to the importing file, without the extension: `file.velt`, `file.ts` or `file.tsx` ([TypeScript files](#typescript-files-ts-and-tsx)). A folder is a module through its `index` file: `"./shapes"` is `shapes.velt` (or `.ts`, `.tsx`), else `shapes/index.velt` (or `.ts`, `.tsx`) |
-| `"velt/x"` | the [standard library](/docs/std/) module `x` (`"velt/fs"`, `"velt/collections"`, `"velt/net/http"`): [below](#standard-library-modules) |
+| `"velt/x"` | the [standard library](/docs/std/) module `x` (`"velt/fs"`, `"velt/collections"`, `"velt/net/http"`): [below](#standard-library-modules). Official packages have such names too (`"velt/net/http/server"`), and are dependencies like any other |
 | an alias from `paths` in `package.velt` | `"@app/*": "src/*"` makes `"@app/util/strings"` mean `src/util/strings.velt` (or `.ts`, `.tsx`), resolved like a relative import ([`package.velt`](/docs/tooling/manifest/)) |
-| `"pkg"`, `"pkg/sub"` | a dependency from `package.velt`: its `src/lib.velt`, or `src/sub.velt` / `src/sub/index.velt` (or `.ts`, `.tsx`, as for a relative import) ([Packages](/docs/tooling/packages/)) |
+| `"pkg"`, `"acme/auth"`, `"acme/auth/session"` | a dependency from `package.velt`: its `src/lib.velt`, or `src/session.velt` / `src/session/index.velt` (or `.ts`, `.tsx`, as for a relative import): [below](#which-package-an-import-names) |
 | `"@scope/pkg"`, `"pkg/sub"` of an npm package | when no dependency has that name: the npm package in `node_modules` or the workspace, compiled from the TypeScript source its `package.json` `exports` point back to ([npm packages](/docs/tooling/packages/#npm-packages)) |
 | `"#name"` | a conditional import of the importing package: the file that `imports` in its `package.velt` names for the build's target ([below](#conditional-imports)) |
 
@@ -491,6 +491,28 @@ An npm package compiled from its sources resolves its own `#name`s through the `
 `package.json`, as Node does (patterns included), never through the Velt package around it
 ([npm packages](/docs/tooling/packages/#npm-packages)).
 
+### Which package an import names
+
+A package is imported by its name, and a path after the name is a module in its `src/`. For an
+import that is no relative path, no `#name` and no alias, Velt looks in this order:
+
+1. The **standard library**, when the import starts with `velt/` and there is such a module.
+2. The importing package's own **`dependencies`**: the longest name that is the whole import or its
+   first segments. With `acme` and `acme/auth` both there, `"acme/auth/session"` is the module
+   `session` of `acme/auth`. If that package has no such module, that is the error; no shorter name
+   is tried.
+3. An **npm package** in `node_modules` or the workspace. When a dependency and an npm package both
+   have the module, the dependency is used, and the compiler says so once.
+
+```ts ignore
+import { slugify } from "textkit";              // textkit: src/lib.velt
+import { verify } from "acme/auth/session";     // acme/auth: src/session.velt
+import { serve } from "velt/net/http/server";   // the package velt/net/http/server: src/lib.velt
+```
+
+Two packages may not meet in one path: if `acme` has a file `src/auth.velt` and the program also uses
+the package `acme/auth`, an import of either is an error that names both.
+
 ### Standard library modules
 
 A `"velt/x"` specifier names a standard library *module*: a folder of `std/` with an `index.velt`,
@@ -507,12 +529,6 @@ The prelude (`std/prelude/`) and what implements the language and its globals (`
 never imported. Standard library code itself imports any std file.
 
 A `velt:` specifier is an error; std modules are `velt/<area>`.
-
-`velt` and `std` are reserved for the standard library: no package or dependency may have either
-name (``the package name `velt` is reserved for the standard library``). The database drivers and
-the HTTP server are packages, not std modules: `"sqlite"`, `"postgres"`, `"redis"` and
-`"velt/net/http/server"` are imported by the name of the dependency that provides them
-([Packages](/docs/packages/)).
 
 The prelude (strings, arrays, `Map`, `Math`, `JSON`, `Error`, `Comparable`, `Mutex`, `assert`,
 …) is always in scope without an import ([Built-ins](/docs/reference/builtins/)).
@@ -556,29 +572,13 @@ program may mix them freely, and `velt run app.ts` works like `velt run app.velt
 and the language server take `.ts` and `.tsx` files along with `.velt` ones
 ([tooling](/docs/tooling/cli/)).
 
-## Runtime declarations
+## Functions from outside
 
-`declare function` / `declare async function` declare runtime (C ABI) functions; the standard
-library uses them to bind `velt_rt_*`, and only it may declare those (they take raw runtime
-handles). Outside the standard library, a `declare` may only name an export of the native
-library of its own package, and must match that export exactly
-([Packages with native code](/docs/book/native-packages/)). A package with native code that the
-program allows (`allowNative`) may also declare the functions of its C libraries with
-`declare c`, called in `unsafe` code ([C functions and unsafe code](/docs/reference/c-interop/)).
-Anything else is a compile error: a program, or a package the program doesn't allow native
-code for, can't declare C functions such as `free` or `memcpy`.
-`declare host("m") function` declares a function the JavaScript host provides, for a
-WebAssembly module run by JavaScript ([Host functions](/docs/reference/host-functions/)).
-Compiler intrinsics (`declare intrinsic function`, in `velt/lang/intrinsics`) are reserved for the
-standard library too. A runtime function std declares writes the `string` it takes as `out` or
-`buf` (a string builder, or the slot for its result), so passing a place there modifies it, as a
-modifying method does.
-
-`declare system function` is the exception every module has: it binds a function of the
-platform's C library from the compiler's table of the ones it can call safely (`pread`, `fsync`,
-`fcntl`, ...), checked against the table's C signature for the target
-([System functions](/docs/reference/system-functions/)). The standard library uses no other way
-to reach them, so a package can do everything std does.
+- `declare c("<library>") function` declares a function of a C library, in a package with native
+  code that the program allows ([C functions and unsafe code](/docs/reference/c-interop/)).
+- `declare host("m") function` declares a function the JavaScript host provides, for a
+  WebAssembly module run by JavaScript ([Host functions](/docs/reference/host-functions/)).
+- A plain `declare function` is the standard library's own, and an error everywhere else.
 
 Whether a module belongs to the standard library depends on where it was loaded from (the std
 root), never on its name: a user module whose path would start with `std/` (a `./std/`

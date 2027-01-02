@@ -17,6 +17,7 @@ repository or a release archive, and `velt.lock.json` pins them.
 | `velt add <pkg>[@<req>]` | add a registry dependency to `package.velt` (latest version without a requirement) and install it; comments in `package.velt` are kept |
 | `velt add <pkg> --path <dir>` | add a local package |
 | `velt add <url> [--path <dir>]` | add a package from a release archive, pinned by its sha256 ([release archives](#release-archives)) |
+| `velt remove <pkg>` | take a dependency out of `package.velt` and install |
 | `velt install [--locked]` | resolve and fetch dependencies, write `velt.lock.json`; `--locked` fails if the lock would change |
 | `velt update` | resolve again, ignoring `velt.lock.json`, with the newest published velt the package's `velt` field accepts, installed first (recorded in the lock) |
 | `velt publish` | publish the current package to its registry (with its prebuilt native libraries) |
@@ -25,8 +26,8 @@ repository or a release archive, and `velt.lock.json` pins them.
 | `velt manifest [--json]` | check `package.velt`, or print it as JSON for other tools |
 | `velt search <text>` | find packages by name, keywords and description (`--json` for scripts) |
 | `velt yank <pkg>@<version> [--undo]` | withdraw a published version: lockfiles that pin it keep working, new requirements skip it |
-| `velt owner list\|add\|remove <pkg> [<user>]` | who may publish a package on a registry server |
-| `velt login <url>` / `velt logout <url>` | store or forget your token for a registry server |
+| `velt owner list\|add\|remove <name> [<user>]` | who may publish a package, or add packages under a root ([Who owns a name](#who-owns-a-name)) |
+| `velt login [<url>]` / `velt logout [<url>]` | sign in to a registry, or revoke and forget your token |
 
 ```sh
 velt new textkit --template lib     # a library with doc comments and tests
@@ -42,34 +43,15 @@ import { slugify } from "textkit";
 
 ## Official packages
 
-The SQLite, PostgreSQL and Redis drivers, the HTTP server, the `velt/net/http/router` router and the Cloudflare
-bindings are packages in the Velt repository, not part of the standard library:
-[`velt/db/sqlite`](/docs/packages/sqlite/), [`velt/db/postgres`](/docs/packages/postgres/),
-[`velt/db/redis`](/docs/packages/redis/), [`velt/net/http/server`](/docs/packages/http-server/),
-[`velt/net/http/router`](/docs/packages/web/), and [`velt/cloudflare`](/docs/packages/cloudflare/) with
-`velt/cloudflare/host` ([all packages](/docs/packages/)). Until there is a
-public registry, depend on one through a [git dependency](#git-dependencies) on the repository
-(what `velt new --template api` writes), or on a checkout of it with a `path`:
+The HTTP server and router, the database drivers and the Cloudflare bindings are packages,
+installed and imported by names that start with `velt/` ([all packages](/docs/packages/)):
 
-```ts ignore
-dependencies: {
-  "velt/net/http/server": {
-    git: "https://github.com/velt-lang/velt",
-    tag: "v0.7.0",                         // the release your toolchain is
-    path: "packages/http-server",
-  },
-  "velt/db/sqlite": { path: "../db/packages/sqlite" },
-},
+```sh
+velt add velt/net/http/server
 ```
 
-`velt/db/sqlite` and `velt/db/postgres` have [native code](#packages-with-native-code), so the program lists
-them in `allowNative`: by name for a path dependency (`allowNative: ["velt/db/sqlite"]`), and with the
-repository for a git one
-(`allowNative: [{ name: "velt/db/sqlite", git: "https://github.com/velt-lang/db" }]`). `velt/db/sqlite` calls SQLite through `declare c` and
-compiles SQLite's C sources with the pinned zig the first time (`velt` downloads zig once);
-`velt/db/postgres` is a Rust crate, which a git or path dependency builds with cargo, so it needs Rust.
-For a git dependency, allow either build with `VELT_NATIVE_FROM_SOURCE=1`. `velt/db/redis` and
-`velt/net/http/server` are written in Velt and need nothing else.
+`velt/db/sqlite` has [native code](#packages-with-native-code), so a program lists it in
+`allowNative`: `allowNative: ["velt/db/sqlite"]`. The others are written in Velt alone.
 
 ## Git dependencies
 
@@ -351,57 +333,105 @@ paths: {
 
 ## Registries
 
-- **Local** (the default): a directory, `$VELT_REGISTRY` or `~/.velt/registry/<name>/<version>/`.
-  Downloads are cached in `~/.velt/cache`.
-- **HTTP**: `registry: "https://…"` in `package.velt`, or `VELT_REGISTRY` set to an
-  `http(s)://` URL. `velt registry serve [--dir <d>] [--port <n>] [--host <addr>]` serves a
-  registry directory (default `127.0.0.1:8091`). `https://` registries are verified against
-  Mozilla's root certificates, plus the PEM file in `$VELT_CA_FILE` for a private CA.
-  `HTTPS_PROXY` and other proxy variables are not honored: `velt` connects to the registry
-  directly.
-- `velt registry serve` speaks plain HTTP, so tokens and packages cross the network unencrypted.
-  Beyond localhost, put it behind a reverse proxy that terminates TLS (Caddy, nginx) and give
-  clients the `https://` URL. `velt` sends a token (from `velt login` or `VELT_REGISTRY_TOKEN`)
-  only to an `https://` registry or to `http://` on this machine (`localhost`, `127.0.0.0/8`,
-  `[::1]`), and refuses a write that would send one anywhere else.
-- A request may take 10 minutes in all. `velt` gives up on a server that stays silent for 60
-  seconds, or that it can't connect to within 10 seconds.
-- Package archives contain `package.velt`, `src/**`, `c-headers.json`, and the sources of a
-  `native` crate or, for a package with C `sources`, its `native/` directory. Their checksum is the content hash that
-  `velt.lock.json` records, and every download is verified against it before it enters the cache.
+Packages come from the public registry, [registry.veltpm.com](https://registry.veltpm.com). Another one
+takes its place for a project that names it:
 
-### Users, owners and yanking
+```ts ignore title="package.velt"
+registry: "https://registry.example.com",                 // every package, in place of the public registry
+registries: { acme: "https://packages.acme.example" },    // `acme` and every `acme/…` package
+```
 
-A registry server without users is open: anyone who can reach it may publish, which suits a
-laptop or a trusted network. Once it has users, every write needs a user's token, and only a
-package's owners may change the package. `velt registry serve` refuses to start an open
-registry while `VELT_REGISTRY_TOKEN` is set, since that variable doesn't protect a server (its
-users do):
+- With `registries`, your own packages and public ones live side by side. Everything under `acme`
+  comes from its registry and nowhere else, so nobody can publish a package of that name elsewhere
+  and have it picked. `velt add`, `publish`, `yank` and `owner` ask the registry of the name they
+  are given; `velt search`, and `velt login` without a URL, use `registry`.
+- `VELT_REGISTRY` takes the place of `registry` for one command or a CI job: a URL, or a directory on
+  this machine, which needs no server.
+- `https://` registries are verified against Mozilla's root certificates, plus the PEM file in
+  `VELT_CA_FILE` for a private CA.
+- `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` are used. A plain `http://` registry is reached through
+  the proxy too, which some proxies allow only for port 443. A `socks5://` proxy is ignored.
+- `velt` gives up on a server that stays silent for 60 seconds, or that it can't connect to within
+  10 seconds.
+
+**Without the network.** A project that has been installed once builds offline: when
+`velt.lock.json` covers `package.velt` and the packages are in `~/.velt/cache`, no command asks the
+registry. A new dependency and `velt update` need it.
+
+**What is checked.** Every download is checked against the checksum the registry lists, and that
+against `velt.lock.json`. A package whose own `package.velt` has other dependencies than the
+registry lists for it is refused.
+
+### Signing in
+
+```sh
+velt login                                     # the registry of this project
+velt login https://registry.example.com        # or another one
+```
+
+`velt login` opens the registry's page in your browser and stores the token it gets back. It prints
+the address too, in case no browser opens. Where that doesn't fit:
+
+| | |
+|---|---|
+| no browser on this machine (SSH) | `velt login --device` prints an address and a code to enter on any other device |
+| a token you already have | `echo "$TOKEN" \| velt login <url> --token-stdin` |
+| CI | set `VELT_REGISTRY` and `VELT_REGISTRY_TOKEN`, below |
+
+A job that publishes sets both variables, for the public registry too:
+
+```sh
+VELT_REGISTRY=https://registry.veltpm.com VELT_REGISTRY_TOKEN=$TOKEN velt publish
+```
+
+The token goes only to the registry that `VELT_REGISTRY` names, whatever `package.velt` says. Any other
+registry gets the token you signed in there with, or none. Tokens are kept in
+`~/.velt/credentials.json`, readable only by you, and are never sent over plain `http://` to another
+machine. `velt logout` revokes the token at the registry and forgets it.
+
+### Who owns a name
+
+The first segment of a name is its **root**: `acme` in `acme/auth`. Whoever publishes the first package
+under a free root owns it:
+
+- Only a root's owners add new packages under it, and they may publish every package there.
+- A package's own owners publish its versions.
+
+```sh
+velt owner list acme              # who owns the root
+velt owner add acme bob           # bob may add packages under acme/ too
+velt owner add acme/auth carol    # carol may publish this package
+velt owner remove acme bob        # packages bob owns under acme/ stay theirs to publish
+```
+
+Some roots are reserved, `velt` among them. A package can't be published while it would clash with
+another's module: `acme/auth` is refused as long as the newest version of `acme` has a file
+`src/auth.velt`, and the other way round. To turn a module into a package of its own, first publish
+`acme` without it.
+
+### Withdrawing a version
+
+`velt yank textkit@1.2.0` withdraws a version. A project whose `velt.lock.json` pins it keeps
+building; `velt add`, `velt update` and new requirements never pick it. `--undo` brings it back,
+unless it now clashes with another package's name.
+
+### Running a registry
 
 ```sh
 velt registry user add alice --dir ./registry    # prints alice's token, once
-velt login https://registry.example.com          # on alice's machine: paste the token
-velt publish                                     # alice publishes `textkit` and owns it
-velt owner add textkit bob                       # bob may publish it too
-velt yank textkit@1.2.0                          # withdraw a broken version
+velt registry serve --dir ./registry             # http://127.0.0.1:8091
 ```
 
-`velt login <url>` reads the token from stdin (a prompt that doesn't echo in a terminal, or a
-pipe in a script) and stores it in `$VELT_HOME/credentials.json`, keyed by the registry's URL and
-readable only by you (mode 0600 on Unix; on Windows an access list for its owner alone). `velt`
-sends a stored token only to the registry it was stored for, so a checkout whose `package.velt`
-names another registry never receives it, and `velt login` refuses a plain `http://` registry on
-another machine. `velt logout <url>` forgets the token. `VELT_REGISTRY_TOKEN`, if set,
-overrides the stored tokens and is sent to whichever registry the command uses, which suits CI
-jobs that publish to one registry.
+A registry without users is open: anyone who can reach it may publish, which suits a laptop or a
+trusted network. Once it has users, every write needs a user's token. It speaks plain HTTP: beyond
+this machine, put it behind a proxy that terminates TLS (Caddy, nginx) and give people the
+`https://` address. Its users sign in with `velt login <url> --token-stdin`.
 
 `velt registry user token alice` replaces a lost or leaked token, and `velt registry user remove`
 deletes a user; removing the last one opens the registry again and needs `--open`. A removed
 user is also dropped from the owners of every package, so adding a user of the same name later
 gives back nothing; the command names the packages left without an owner. The server
-stores only a hash of each token. A yanked version stays downloadable, so a project whose
-`velt.lock.json` pins it keeps building (with a warning), but `velt add`, `velt update` and new
-requirements never pick it; `velt yank <pkg>@<version> --undo` brings it back.
+stores only a hash of each token.
 
 A package published while the server was open has no owners, and nobody may change it until an
 administrator, who has the registry directory, assigns one:
@@ -409,6 +439,11 @@ administrator, who has the registry directory, assigns one:
 ```sh
 velt registry owner add textkit alice --dir ./registry
 ```
+
+On a registry with users, `velt` is reserved until an administrator gives it out, for a mirror of
+Velt's packages for example: `velt registry owner add velt alice`. An empty registry has to have a
+user before `velt registry serve` starts while `VELT_REGISTRY_TOKEN` is set, as that variable
+protects no server.
 
 `velt registry user` and `velt registry owner` change the registry directory directly, and may run
 while the server is up: they take the same lock (`<dir>/.lock`) as the server's writes. Run them
@@ -437,7 +472,7 @@ declares. Such code runs with no safety net, so a program uses a package with na
 its root `package.velt` lists it in [`allowNative`](/docs/tooling/manifest/#allownative):
 
 ```ts ignore
-dependencies: { sqlite: { path: "../db/packages/sqlite" } },
+dependencies: { "velt/db/sqlite": { path: "../db/packages/sqlite" } },
 allowNative: ["velt/db/sqlite"],
 ```
 
@@ -479,7 +514,7 @@ Native code the program allows (allowNative):
   imaging: C libraries c (the platform's; headers checked), png (png; headers checked), codec (built from native/codec.c; headers checked); 2 places of unsafe code
     src/decode.velt:12  unsafe block
     src/raw.velt:7      unsafe function `rowAt`
-  postgres: a Rust crate; no unsafe code
+  greet: a Rust crate; no unsafe code
 ```
 
 A library is `headers checked` when it passed the check on this target, `headers listed` when it
@@ -496,6 +531,3 @@ code changes.
 
 Native libraries cannot be used for WebAssembly targets. Writing a package with native code:
 [the Book's chapter](/docs/book/native-packages/).
-
-**Not yet available**: a public package registry. Until there is one, share packages through a
-registry you serve yourself, or as path dependencies.

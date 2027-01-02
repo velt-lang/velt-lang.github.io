@@ -207,10 +207,7 @@ call never wakes another thread.
   `await Promise.all(...)`) start on idle workers well under a millisecond apart: once the first has
   computed for 50 µs, the others, not started yet, go to sleeping workers, one each (on Windows,
   whose timers are coarser, within about a millisecond). After many spawned tasks that each finished
-  at once, the first such group may take up to a millisecond. `VELT_SCHEDULER=stealing` or
-  `per-core` selects one of tokio's schedulers instead (for comparison;
-  [`VELT_SCHEDULER`](/docs/tooling/cli/)); with `stealing`, `{ worker }` is checked but the task
-  may run on any worker, and `currentWorker()` can change at any `await`.
+  at once, the first such group may take up to a millisecond.
 - A pinned task can't borrow an idle core: CPU-bound code in it delays everything else on its
   worker. `scope.spawn` takes no placement yet.
 

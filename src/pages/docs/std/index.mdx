@@ -93,7 +93,6 @@ below its own. The [catalog](/docs/std/modules/) groups them by what they are fo
 | [collections](/docs/std/collections/) | [BTreeMap](/docs/std/collections/btree_map/) · [ConcurrentMap](/docs/std/collections/concurrent_map/) · [Deque](/docs/std/collections/deque/) · [PriorityQueue](/docs/std/collections/priority_queue/) · [Set](/docs/std/collections/set/) · [SortedMap](/docs/std/collections/sorted_map/) |
 | [compress](/docs/std/compress/) | gzip, zlib, DEFLATE, Brotli: compression and decompression |
 | [crypto](/docs/std/crypto/) | hashing, HMAC, HKDF, key exchange, signature checks, authenticated encryption, secure random values |
-| [db](/docs/std/db/) | typed rows from any source |
 | [dev](/docs/std/dev/) | the graceful stop under `velt dev` |
 | [encoding](/docs/std/encoding/) | base64, hex, UTF-8 · [csv](/docs/std/encoding/csv/) · [json](/docs/std/encoding/json/) |
 | [ffi](/docs/std/ffi/) | pointers, C strings and buffers for `declare c` code |
@@ -133,35 +132,17 @@ handlers), [sqlite](/docs/packages/sqlite/), [postgres](/docs/packages/postgres/
 [redis](/docs/packages/redis/). A program imports a package by its name
 (`import { serve } from "velt/net/http/server"`) once `package.velt` lists it in `dependencies`. std keeps
 what any of them builds on: `fetch` and the web types, [`velt/net/http/h2`](/docs/std/net/http/h2/),
-[`velt/db`](/docs/std/db/), [`velt/dev`](/docs/std/dev/), [`velt/ffi`](/docs/std/ffi/) for
+[`velt/dev`](/docs/std/dev/), [`velt/ffi`](/docs/std/ffi/) for
 C libraries (and [`velt/native`](/docs/std/native/) for a Rust crate), and the
 [WebSocket client](/docs/std/net/websocket/).
 
-## Runtime-backed and pure modules
+## How it is made
 
-Every module is Velt source. Some bind runtime functions (`velt_rt_*`, implemented in Rust) for
-what Velt can't do on its own:
-
-| Module | Runtime use |
-|---|---|
-| `velt/fs`, `velt/net` | the file system, TCP and TLS streams (`connectTls` and `listenTls` through rustls; `startTls` is Velt) |
-| `velt/net/http` | TCP and TLS connections, which the runtime pools between requests; HTTP/1.1, HTTP/2 (`velt/net/http/h2`) and body decoding (`velt/compress`) are Velt |
-| `velt/net/websocket` | none of its own: the protocol is Velt on `velt/net` streams (the runtime only masks bytes, checks UTF-8 and draws masking keys) |
-| `velt/process`, `velt/os` | arguments, environment, working directory, standard input, platform facts |
-| `velt/process/child` | process spawning and pipes |
-| `velt/net/udp`, `velt/net/dns` | sockets and the system resolver |
-| `velt/sync`, `velt/task` | channel queues, abort signals and task groups |
-| `velt/text` | Rust's `regex` engine; `escapeHtml` and `StringBuilder` are runtime passes over bytes |
-| `velt/math` | arbitrary-precision integers (dashu-int) |
-| `velt/crypto`, `velt/random/uuid` | only the operating system's secure random generator; hashing, HMAC, key exchange, ciphers and formatting are Velt (on the CPU's SHA and AES instructions through `velt/simd` where it has them) |
-| `velt/random` | a per-thread wyrand generator |
-| `velt/time` | only the local UTC offset; calendar math, parsing and formatting are Velt |
-| `velt/hash` | FNV-1a over a string's or array's bytes, without a copy |
-
-Pure Velt: `velt/path`, `velt/mem`, `velt/collections`, `velt/compress`, `velt/half`,
-`velt/encoding` (with `velt/encoding/csv` and `velt/encoding/json`), `velt/cli`, `velt/jsx`, `velt/generate`,
-`velt/net/http/h2`, `velt/net/url` and the timers of `velt/time` (built on `sleep`, `spawn` and
-`velt/task` signals); some use only the runtime's UTF-8 conversions and error-code names.
+Every module is Velt source: TLS, regular expressions, HTTP, hashing and the task scheduler too.
+The modules reach the operating system through its C library, and every program links one small
+support library beside them, with the memory allocator. You can read a module's source in
+`toolchains/<version>/std`, or
+[on GitHub](https://github.com/velt-lang/velt/tree/main/std).
 
 ## WebAssembly
 

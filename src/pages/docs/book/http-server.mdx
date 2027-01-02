@@ -306,7 +306,7 @@ in `ca`), and uses HTTP/2 when the server offers it.
 
 ## WebSockets
 
-`http-server/websocket` upgrades a request to a WebSocket. The handler returns the `101`
+`velt/net/http/server/websocket` upgrades a request to a WebSocket. The handler returns the `101`
 response, and a spawned task talks on the socket, a [velt/net/websocket](/docs/std/net/websocket/)
 `WebSocket`:
 
