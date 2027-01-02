@@ -1855,12 +1855,10 @@ show();
   so (``…which is not supported yet for a destructuring declaration``); declare the variable
   by itself with its value. A class declared in a function body cannot use the function's
   variables at all, before or after it.
-- An object holding a closure that captures the object is a reference cycle, which reference
-  counting does not free: each such object stays allocated until the program exits (one per
-  constant initialized, for instance one per component created). Break the cycle when the
-  object is done with: give it a `[Symbol.dispose]()` that clears the closure fields (or
-  replaces them with closures that capture nothing) and declare it with `using`, or call that
-  method yourself. A recursive arrow constant (above) holds no cycle.
+- An object holding a closure that captures the object is a reference cycle, which the task's
+  [cycle collector](/docs/reference/memory/#reference-cycles) frees some time after the last use.
+  To free it at once, let the closure capture a `weak` variable, or clear the field when the object
+  is done with. A recursive arrow constant (above) holds no cycle.
 - Not supported yet: a closure that runs on another task (a timer callback, a spawned
   closure) using the constant it initializes (`const t = setInterval(() => clearInterval(t), 5)` reports ``…is used by a closure in its own initializer, which cannot share it``).
 - A module-level constant read by a closure in its own initializer

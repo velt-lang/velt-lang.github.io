@@ -10,9 +10,10 @@ navTitle: "Memory without a GC"
 # Memory without a garbage collector
 
 JavaScript runtimes reclaim memory with a garbage collector: objects live until the collector
-finds them unreachable, which costs memory headroom and pauses. Velt has **no garbage
-collector**. Memory is freed at a known point, when its last reference goes away, so there are
-no collection pauses, no heap to tune, and cleanup code runs exactly when you expect.
+finds them unreachable, which costs memory headroom and pauses. In Velt **no garbage collector
+stops the program**. Memory is freed at a known point, when its last reference goes away, so there
+is no heap to tune, and cleanup code runs exactly when you expect. Only objects that refer to each
+other in a circle need more than that ([Reference cycles](#reference-cycles)).
 
 You don't manage memory by hand either. Memory management is automatic: you write no `free`
 and no annotations, the compiler works out when each object can be freed, and the code you write
@@ -194,15 +195,57 @@ flowchart TD
 
 ## Reference cycles
 
-Reference counting can't free a cycle: if `a.next = b` and `b.next = a`, neither count reaches
-zero, and both objects stay allocated until the program exits. That includes an object holding
-a closure that captured it (`this.onChange = () => this.render()`). Break the cycle by hand
-(set one link to `null`) when you are done with such a structure, or hold the back-pointer in a
-`WeakRef`, or the association in a `WeakMap` or `WeakSet`: they don't keep their targets
-alive, and let go of them the moment the last ordinary reference goes (Node waits for a
-garbage collection) ([prelude](/docs/std/prelude/)). **Planned**: `weak` fields for
-back-pointers (`parent: weak Node | null`) and a compile-time warning when a type can form a
-reference cycle. There is no cycle collector.
+Two objects that refer to each other (a parent and its child, the links of a doubly linked list)
+keep each other's count above zero, so counting alone never frees them. Velt handles such a cycle
+for you: each task has a small cycle collector, which looks only at objects that may be part of
+one. It starts when a few thousand of them have piled up, at a `new` of such a class, and again
+when the task ends. Everything else is still freed the moment its last reference goes.
+
+If you want such objects freed at once too, make the reference back a `weak` one. A `weak` field
+doesn't keep its target alive, and reads `null` when the target is gone:
+
+```ts
+class Folder {
+  parent: weak Folder | null = null;
+  children: Folder[] = [];
+
+  constructor(public name: string) {}
+
+  add(child: Folder) {
+    child.parent = this;
+    this.children.push(child);
+  }
+
+  path(): string {
+    const up = this.parent;      // copy it first: the target may go between two reads
+    return up === null ? this.name : `${up.path()}/${this.name}`;
+  }
+
+  [Symbol.dispose]() {
+    console.log("freed", this.name);
+  }
+}
+
+function show() {
+  const src = new Folder("src");
+  const lib = new Folder("lib");
+  src.add(lib);
+  console.log(lib.path());
+}
+
+show();
+console.log("done");
+// src/lib
+// freed src
+// freed lib
+// done
+```
+
+Without `weak`, the two folders would be freed by a later collection. `velt check --perf` points
+out the types that can form a cycle. Which cycles are collected, and what a few rare ones still
+need from you, is in the [Memory model](/docs/reference/memory/#reference-cycles); a program that
+must not stop at the wrong moment, such as a game, can
+[choose when collections run](/docs/std/mem/#cycles).
 
 ## Performance
 

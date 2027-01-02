@@ -1,6 +1,6 @@
 ---
 title: "velt/mem"
-description: "Facts about how values are stored, for code that manages its own memory layout: needsDrop, Blank, and Arena, a typed memory pool."
+description: "Facts about how values are stored, for code that manages its own memory layout: needsDrop, Blank, and Arena, a typed memory pool. And cycles, which says when reference cycles are collected."
 layout: "docs"
 category: "Standard library"
 order: 25
@@ -8,9 +8,9 @@ order: 25
 
 # velt/mem
 
-`import { needsDrop, Blank, Arena } from "velt/mem"`. Facts about how values are stored, for code
+`import { needsDrop, Blank, Arena, cycles } from "velt/mem"`. Facts about how values are stored, for code
 that manages its own memory layout, such as a container with slots for many values (Rust's
-`std::mem`), and [`Arena`](/docs/std/mem/arena/), a typed memory pool. Most programs never need
+`std::mem`), and [`Arena`](/docs/std/mem/arena/), a typed memory pool. [`cycles`](#cycles) says when reference cycles are collected. Most programs never need
 this module; the [collections](/docs/std/collections/) are built on it.
 
 ## `needsDrop`
@@ -62,3 +62,47 @@ console.log(slots("abc", 3), slots(7, 3), "abc".hasBlank());
 
 Give a type of your own a blank with an [`extend` block](/docs/reference/classes/#extend):
 `extend Name implements Blank<Name> { hasBlank() { return true; } blank() { … } }`.
+
+## `cycles`
+
+Objects that refer to each other in a circle are freed by the task's
+[cycle collector](/docs/reference/memory/#reference-cycles), which starts by itself. A program that
+draws a picture every few milliseconds can choose the moment instead:
+
+```ts
+import { cycles } from "velt/mem";
+
+class Sprite {
+  next: Sprite | null = null;
+}
+
+function drawFrame() {
+  const a = new Sprite();
+  const b = new Sprite();
+  a.next = b;
+  b.next = a;
+}
+
+function play() {
+  using hold = cycles.hold();          // no collection starts by itself from here
+  for (let frame = 0; frame < 3; frame++) {
+    drawFrame();
+    cycles.collect({ maxMs: 2 });      // at most about 2 ms, when there is enough to do
+  }
+}
+
+play();
+cycles.collect();                      // everything there is
+console.log(cycles.stats().freed);     // 6
+```
+
+- `cycles.hold(options?)` holds collections of the running task off until the result is disposed
+  of, also across an `await`. Once `maxGrowth` objects that may be in a cycle were made
+  (1,000,000), one runs all the same. Call it inside an `async` `main`, which is a task of its own,
+  not at the top level of the file.
+- `cycles.collect()` collects everything and returns `true`. With `maxMs` it returns `false` when
+  it stopped at the limit and the next call goes on. One group of objects that refer to each other
+  is freed in one go, so a very large one can take longer.
+- `cycles.stats()` has `runs`, `freed` (objects), `timeMs` and `maxPauseMs`, for the whole program.
+
+Browser builds have no collector, and these calls do nothing there.

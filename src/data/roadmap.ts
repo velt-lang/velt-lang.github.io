@@ -88,11 +88,6 @@ export const AREAS: Record<RoadmapArea, string> = {
 export const ROADMAP: RoadmapItem[] = [
     // Planned: decided designs, not built yet.
     {
-        title: '`weak` fields',
-        detail: 'Back-pointers that don’t keep their target alive (`parent: weak Node | null`), and a compile-time warning when a type can form a reference cycle. Still without a collector.',
-        area: 'language', status: 'planned', href: '/docs/book/memory/',
-    },
-    {
         title: 'Extensions scoped to their modules',
         detail: 'An `extend` block visible only in the modules that import it, and `static readonly` constants in extensions.',
         area: 'language', status: 'planned', href: '/docs/reference/modules/',

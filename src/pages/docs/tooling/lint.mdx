@@ -36,6 +36,7 @@ default the findings are hints: a `note:` in the text output, a hint in the edit
 | `perf/class-as-data` | a class that only holds data (fields, and a constructor that stores its parameters) whose instances nothing tells from copies | make it an object type, and rewrite every `new C(…)` as `{ … } as C` | 259M → 79M |
 | `perf/foreach-capture` | a `forEach` callback that assigns a variable of the enclosing function | rewrite it as `for…of` | 111M → 33M |
 | `perf/number-double` | a `number` in a loop that the optimizer keeps as a double, with the reason | declare it `i64` when every value is a whole number nothing bounds | 1,101M → 621M |
+| `perf/cycle-capable` | a type whose objects can form a [reference cycle](/docs/reference/memory/#reference-cycles), at the field or closure that closes it | make a reference back `weak` (`--fix=review`, for a class field), or allow the cycle with a comment | |
 
 The measurements are instructions retired by the TypeScript form and by the form the fix writes,
 same output, in release builds on Linux x86-64

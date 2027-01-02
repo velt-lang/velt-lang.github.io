@@ -812,7 +812,7 @@ console.log(await f(1)); // 2
 
 - Each call runs on its own copy of what the function captured, a cost proportional to the
   captures. Within the copy, a cycle stays a cycle and an object reached twice is copied once
-  (a captured cycle is not freed by reference counting, so it stays allocated once per call).
+  (the task's cycle collector frees it).
 - A change to a capture would be lost, so it is a compile error where the compiler follows the
   function to `shared(...)`, also through a closure the function calls. Where it doesn't (the
   function came out of a `Map`, an array or an interface method), `shared(x)` panics on a

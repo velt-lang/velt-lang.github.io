@@ -14,7 +14,7 @@ rejects, and what the compiled program does. For a guided introduction, read
 [the Book](/docs/book/); for imported modules, the [standard library](/docs/std/).
 
 Velt is **TypeScript compiled to native code**, with Rust-class performance, a multi-core runtime
-and no garbage collector. Three rules shape every decision:
+and no garbage collector that stops the program. Three rules shape every decision:
 
 - valid TypeScript runs as it does in Node;
 - where JavaScript's behavior is a trap (comparing `1 == "1"`, a forgotten `await`), the
@@ -70,7 +70,6 @@ Decided direction that is not implemented yet. Each chapter says where it applie
 
 | Planned | Chapter |
 |---|---|
-| `weak` references and a compile-time warning for reference cycles | [Memory model](/docs/reference/memory/) |
 | No `struct` keyword: a class covers what a struct does (structs already behave as objects) | [Classes](/docs/reference/classes/) |
 | `extend`: module scoping | [Classes](/docs/reference/classes/), [Modules](/docs/reference/modules/) |
 | TSX: elements in the props of a component that takes ownership of them (`children: JSX.Element`); everything else in [TSX](/docs/reference/tsx/) works | [TSX](/docs/reference/tsx/) |

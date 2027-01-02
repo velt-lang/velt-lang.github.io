@@ -1,6 +1,6 @@
 ---
 title: "Memory model"
-description: "There is no garbage collector, and nothing ever pauses the program: memory is freed deterministically when the last reference to it goes away."
+description: "Memory is freed deterministically, when the last reference to it goes away. No garbage collector stops the program."
 layout: "docs"
 category: "Language reference"
 order: 100
@@ -10,16 +10,17 @@ import { Callout, Cards, Card } from '@/components/mdx';
 
 # Memory model
 
-There is no garbage collector, and nothing ever pauses the program: memory is freed
-deterministically when the last reference to it goes away. The compiler infers ownership and
-mutation, so programs carry no lifetime, borrow or `mut` annotations.
+Memory is freed deterministically, when the last reference to it goes away; no garbage collector
+stops the program. Objects that refer to each other in a cycle are freed by a small collector of
+their own task ([Reference cycles](#reference-cycles)). The compiler infers ownership and mutation,
+so programs carry no lifetime, borrow or `mut` annotations.
 
 <Callout>New to this? Read [Memory without a garbage collector](/docs/book/memory/) in the book for a gentler explanation.</Callout>
 
 <Cards>
   <Card eyebrow="Single owner" color="green" title="Moved">No count, no overhead. Freed at the end of its owner's scope.</Card>
   <Card eyebrow="Shared" color="violet" title="Reference counted">One word in front of the object. Freed when the count reaches zero.</Card>
-  <Card eyebrow="Never" color="orange" title="Paused for a GC">Freeing is deterministic: no collector, no stop-the-world.</Card>
+  <Card eyebrow="In a cycle" color="orange" title="Collected by its task">Only objects that refer to each other in a circle. Other tasks run on.</Card>
 </Cards>
 
 ## Values and references
@@ -41,7 +42,7 @@ mutation, so programs carry no lifetime, borrow or `mut` annotations.
   to the *same* object: `b.push(1)` changes `a`. Elements, fields and `Map.get` results are the
   stored objects themselves: changing the object `m.get(k)` returns changes the one in the
   map. `x.clone()` makes an independent deep copy (like `structuredClone`).
-- **No garbage collector, no pauses**: memory is freed (and `[Symbol.dispose]()` runs,
+- **Freed at once**: memory is freed (and `[Symbol.dispose]()` runs,
   [below](#resource-cleanup-using-and-symboldispose)) the moment the last reference goes. The
   compiler infers ownership: a value with a single owner is moved, with no reference count and
   the same code as Rust, and only types whose values the program actually shares get a
@@ -88,11 +89,9 @@ mutation, so programs carry no lifetime, borrow or `mut` annotations.
   interface values, subclasses, struct values or a recursive object type such as `interface Node { next?: Node }`) is freed in nested steps up to a fixed depth (128 levels of such
   nesting), with the objects past it freed when the outer drop is done
   ([order of cleanup](#order-of-cleanup-in-long-chains)).
-- Reference cycles (`a.next = b; b.next = a`) are never freed, and that includes an object
-  holding a closure that captured it (`this.onChange = () => this.render()` in a constructor
-  or method: the closure refers to the object, the object to the closure); replace the field
-  (`this.onChange = () => {}`) when the object is done to free both. **Planned**:
-  `weak` fields and a compile-time warning for reference cycles.
+- Reference cycles (`a.next = b; b.next = a`) are freed by the task's
+  [cycle collector](#reference-cycles), and a [`weak` field](#weak-references) keeps one from
+  forming.
 - `WeakMap`, `WeakSet` and `WeakRef` ([prelude](/docs/std/prelude/#weakmap-weakset-and-weakref))
   don't keep their keys and targets alive: an object's entries go when its last reference does,
   at once (Node waits for a garbage collection). A weak map whose value refers back to its key,
@@ -313,6 +312,117 @@ function append(a: i64[], b: i64[]) {
 const xs: i64[] = [1, 2];
 append(xs, xs);                 // error: this call may modify `xs` through another argument
 ```
+
+## Weak references
+
+A field or a local variable of type `weak C | null` refers to an object without keeping it alive.
+Reading it gives the object, or `null` once nothing else holds it. Use it for the reference back:
+from a child to its parent, from a stream to its connection.
+
+```ts
+class Conn {
+  streams: Stream[] = [];
+
+  open(): Stream {
+    const s = new Stream();
+    s.conn = this;
+    this.streams.push(s);
+    return s;
+  }
+}
+
+class Stream {
+  conn: weak Conn | null = null;
+}
+
+function openOne(): Stream {
+  const conn = new Conn();
+  const s = conn.open();
+  console.log(s.conn?.streams.length);
+  return s;                     // the connection goes here
+}
+
+const s = openOne();
+console.log(s.conn);
+// 1
+// null
+```
+
+- The target is a class, and the type has to include `null`.
+- **A test doesn't narrow it**, because the target may go between two reads: `if (s.conn)
+  s.conn.streams` is an error. Copy it first (`const c = s.conn; if (c) c.streams`), or use
+  `s.conn?.streams`. What you read is an ordinary reference and keeps the object alive while you
+  hold it.
+- An object nothing else holds is gone at once: after `s.conn = new Conn()`, `s.conn` is `null`.
+- `weak` goes on fields and on `let`, `const` and `var`, not on parameters, results, array
+  elements or type arguments. A module's variable that functions use can't be `weak`.
+- An object with a `weak` field can't be cloned or passed to another task.
+- A type named `weak` of your own keeps working. TypeScript has no such operator, so
+  [`--ts-compat`](/docs/tooling/lint/) reports it; [`WeakRef`](/docs/std/prelude/#weakmap-weakset-and-weakref)
+  is the form both languages know.
+
+## Reference cycles
+
+Objects that refer to each other in a circle keep each other's count above zero. Each task has a
+cycle collector for them. It looks only at objects that may be part of a cycle and were shared; a
+program whose types can't form one has no collector at all.
+
+```ts
+import { cycles } from "velt/mem";
+
+class Peer {
+  other: Peer | null = null;
+
+  constructor(public name: string) {}
+
+  [Symbol.dispose]() {
+    console.log("freed", this.name);
+  }
+}
+
+function pair() {
+  const a = new Peer("a");
+  const b = new Peer("b");
+  a.other = b;
+  b.other = a;
+}
+
+pair();
+console.log("not yet");
+cycles.collect();               // rarely needed: collections start by themselves
+console.log("now");
+// not yet
+// freed b
+// freed a
+// now
+```
+
+**When.** A collection starts at a `new` (or an object literal) of such a type, once about 4,000 of
+these objects have piled up since the last one, and when the task ends. It stops only the task
+whose objects it frees. [`cycles`](/docs/std/mem/#cycles) in `velt/mem` holds collections off or
+gives them a time limit. Browser builds have no collector: use `weak` there.
+
+**What it follows.** Fields, arrays, maps, records, tuples, `any`, `unknown`, interface values and
+closures, so a handler that uses its own object (`this.onChange = () => this.render()`) is freed
+too. A `WeakRef` or `weak` field to an object of a collected cycle then gives `undefined` or
+`null`.
+
+**`[Symbol.dispose]()`** runs once for each object of the cycle, before any of them is freed, so
+it still sees the others. It may unlink them; storing one of them where the program still reaches it
+stops the program with an error. Such a dispose can run at the `new` of an unrelated object: when
+cleanup has to happen at a certain point, use `using`.
+
+**What stays allocated** until the program ends:
+
+- cycles through a promise or a generator object;
+- arrays that only hold each other or themselves (`const a: unknown[] = []; a.push(a)`);
+- objects of a class that is a key or a value of a `WeakMap` or `WeakSet`, whose `dispose` the
+  program also calls itself, or that is frozen;
+- objects held by a `Mutex` or an `RwLock` when their cycle is dropped.
+
+Make one link `weak` in these cases, or set it to `null` when you are done.
+[`velt check --perf`](/docs/tooling/lint/) names the types that can form a cycle
+(`perf/cycle-capable`).
 
 ## Resource cleanup: `using` and `[Symbol.dispose]`
 

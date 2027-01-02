@@ -252,7 +252,7 @@ jobs.[[f:close]]();
         title: 'Memory',
         tone: 'pink',
         icon: 'M3 12h4l3-8 4 16 3-8h4',
-        pitch: 'No garbage collector, and nothing ever pauses.',
+        pitch: 'No garbage collector stops the program.',
         features: [
             {
                 name: 'Deterministic cleanup',

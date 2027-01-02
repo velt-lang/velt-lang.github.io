@@ -170,7 +170,7 @@ console.log(total, squares, first + second, merged);   // 10 [ 9, 16 ] 30 { x: 1
 
 ## Memory in one minute
 
-There is no garbage collector. Numbers and strings are values you can copy freely. Other
+No garbage collector stops the program. Numbers and strings are values you can copy freely. Other
 objects (arrays, class instances, maps) are references, as in JS, and are freed the moment
 their last reference goes. Passing an object to a function passes the same object, as in JS,
 and costs nothing:
