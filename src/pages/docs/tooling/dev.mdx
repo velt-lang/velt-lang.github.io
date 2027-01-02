@@ -9,7 +9,8 @@ order: 30
 # `velt dev`: hot reload
 
 ```
-velt dev [<file.velt>] [--exe [--release] [-g] [--cpu <name>] [--backend <name>]] [--locked] [-v] [--timings] [-- <program args>...]
+velt dev [<file.velt>] [--exe [--release] [-g] [--cpu <name>] [--backend <name>]] [--control] [--locked]
+         [-v] [--timings] [-- <program args>...]
 ```
 
 `velt dev` runs your program like `velt run`, then keeps it up to date while you edit. Save a
@@ -81,6 +82,45 @@ stays). An edit that changes its type gives it a new word, which starts at the n
   accepted with `--exe` only (the JIT compiles for this machine's CPU).
 
 `velt test --watch` reruns the tests on every change the same way ([Testing](/docs/book/testing/)).
+
+## For programs that start `velt dev`
+
+With `--control`, an editor extension or another program says when to build, and reads what happened.
+Commands are lines on `velt dev`'s input, events are lines on its output, one JSON object each. Nothing
+is built when a file changes, and the program's own output goes to the error output.
+
+```js title="dev.mjs"
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+
+const dev = spawn("velt", ["dev", "--control", "src/main.velt"], { stdio: ["pipe", "pipe", "inherit"] });
+let id = 0;
+const build = () => dev.stdin.write(JSON.stringify({ do: "build", id: ++id }) + "\n");
+createInterface({ input: dev.stdout }).on("line", (line) => {
+  const event = JSON.parse(line);
+  switch (event.event) {
+    case "hello":
+      return build();
+    case "failed":
+      return event.diagnostics.forEach((d) => console.log(d.location?.file, d.location?.line, d.message));
+    case "started":
+    case "swapped":
+    case "restarted":
+      return console.log(`${event.event} in ${event.ms} ms`);
+  }
+});
+process.stdin.on("data", build); // Enter builds again
+```
+
+- Commands: `{"do":"build","id":1}` brings in what is on disk, `{"do":"restart","id":2}` always starts
+  afresh, `{"do":"stop"}` ends both. With `"restart":false` a build that would need a restart changes
+  nothing and says `needs_restart`.
+- Each build ends in exactly one of `started`, `swapped`, `restarted`, `needs_restart`, `failed` and
+  `superseded` (a later command took its place). `exited` says that the program ended by itself.
+- New events and fields may come, so pass over what you don't know.
+
+All fields and promises:
+[the contract](https://github.com/velt-lang/velt/blob/main/docs/internals/contracts/cli.md#velt-dev---control).
 
 ## Speed
 

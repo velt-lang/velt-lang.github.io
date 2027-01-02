@@ -62,8 +62,9 @@ For a library that keeps functions of the program, such as a user interface that
 draws them again and again:
 
 - `swaps(): number` is how many times `velt dev` has swapped functions into the running program.
-- `onSwap(wake)` calls a function after each swap, to wake a program that sleeps. It runs on another
-  thread and may capture nothing.
+- `onSwap(wake)` calls a function after each swap, to wake a program that sleeps, and returns one that
+  takes it off again. `wake` runs on another thread: it captures nothing, uses no module state (an
+  `Atomic` is fine), and doesn't wait.
 - `outdated(f, since?): bool` says whether `f`, or a function that `f` made, still runs old code. That
   happens when a save changed what it captures; then make it anew.
 

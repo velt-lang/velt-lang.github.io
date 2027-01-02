@@ -26,7 +26,7 @@ LSP client; the repository ships a Visual Studio Code extension in `editors/vsco
   checked for a target whose build uses it (`js.velt` as `wasm32-unknown-unknown`).
 - **Formatting** with [`velt fmt`](/docs/tooling/fmt/).
 - **Navigation**: document outline, go to definition (also through `ns.x` namespace imports and
-  re-exports, landing on the original declaration), find references, rename, document highlight
+  re-exports, landing on the original declaration), find references, [rename](#rename), document highlight
   (reads and writes), workspace symbols (the workspace folders are indexed once and kept up to
   date from the editor's file change events, or by checking modification times when the editor
   does not send them).
@@ -121,6 +121,20 @@ The workspace symbol index takes `.velt` files anywhere in the workspace folders
 `.tsx` files only in a package's `src/` and `tests/` (and open documents), so the TypeScript
 frontend of a monorepo is not indexed as Velt. Whether the editor sends it `.ts` and `.tsx` documents to
 analyze is up to the client: the VS Code extension leaves them to VS Code's TypeScript support.
+
+## Rename
+
+A rename changes what means the same thing, and nothing that only looks like it:
+
+- A constant used as a computed key is followed: renaming `K` in `const K = "slot"` changes
+  `{ [K]: 1 }` and `o[K]`.
+- Types in namespaces are followed through imports (`N.X`), and a type inside a function or a block
+  stays within it.
+- In `{ square: function square(n) { … } }`, renaming the function leaves `ops.square` as it is.
+- A class of your own called `Error` or `Map` is renamed without touching the built-in one.
+
+The editor refuses a name that would take over another value's meaning. It also refuses to rename an
+exported name while a file it can't change imports it, and names up to three such files.
 
 ## Code shared with TypeScript
 
