@@ -300,7 +300,7 @@ today](/docs/reference/c-interop/#what-crosses).
 ## Rust crates
 
 `declare c` is how a package calls native code. A package can still include a Rust crate
-instead, when the library it needs only exists as a crate: `postgres` does (tokio-postgres
+instead, when the library it needs only exists as a crate: `velt/db/postgres` does (tokio-postgres
 underneath), and its source in the Velt repository's `packages/postgres` is the complete example.
 Prefer `declare c` for anything with a C API: it needs no Rust toolchain while you work, every
 call is checked against the C headers, and `velt check` shows each unsafe call.

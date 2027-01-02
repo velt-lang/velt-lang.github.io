@@ -10,7 +10,7 @@ navTitle: "An HTTP server"
 # Building an HTTP server
 
 This guide builds a small JSON API for todos: routing, request bodies, validation, errors as
-status codes, shared state, and tests. The server is the [`http-server`](/docs/packages/http-server/)
+status codes, shared state, and tests. The server is the [`velt/net/http/server`](/docs/packages/http-server/)
 package, written in Velt: HTTP/1.1 with keep-alive, HTTP/2, HTTPS and WebSockets. Handlers take
 the web-standard `Request` and return a `Response`, and run concurrently on every core.
 
@@ -35,9 +35,9 @@ export const pkg: Package = {
   version: "0.1.0",
   velt: "0.6",
   dependencies: {
-    "http-server": {
+    "velt/net/http/server": {
       git: "https://github.com/velt-lang/velt",
-      tag: "v0.6.0", // the release of your velt (`velt --version`)
+      tag: "v0.7.0", // the release of your velt (`velt --version`)
       path: "packages/http-server",
     },
   },
@@ -47,7 +47,7 @@ export const pkg: Package = {
 There is no public package registry yet, so the package comes straight from the Velt repository
 ([git dependencies](/docs/tooling/packages/#git-dependencies)). `velt install`, or the first
 `velt run`, fetches it and records the commit in `velt.lock.json`. With a checkout of the
-repository, `velt add http-server --path ../velt/packages/http-server` writes a path dependency
+repository, `velt add velt/net/http/server --path ../velt/packages/http-server` writes a path dependency
 instead. `velt new todo --template api` writes the git dependency for you.
 
 ## Hello, HTTP
@@ -55,7 +55,7 @@ instead. `velt new todo --template api` writes the git dependency for you.
 Replace `src/main.velt` with:
 
 ```ts ignore title="src/main.velt"
-import { serve } from "http-server";
+import { serve } from "velt/net/http/server";
 
 const server = await serve({ port: 8080 }, (req: Request) => {
   return Response.json({ path: new URL(req.url).pathname, method: req.method });
@@ -85,7 +85,7 @@ The API goes into its own module, `src/server.velt`, with a `startServer(port)` 
 can start it too:
 
 ```ts ignore title="src/server.velt"
-import { serve, HttpServer } from "http-server";
+import { serve, HttpServer } from "velt/net/http/server";
 
 class ApiError extends Error {
   status: number;
@@ -248,7 +248,7 @@ What to notice:
 
 The [http-server reference](/docs/packages/http-server/) has every option, limit and timeout.
 For routes with parameters, middleware (CORS, logging, rate limits, compression) and static
-files, the [`web`](/docs/packages/web/) reference package builds on the same handlers.
+files, the [`velt/net/http/router`](/docs/packages/web/) reference package builds on the same handlers.
 
 ## Testing it
 
@@ -312,8 +312,8 @@ response, and a spawned task talks on the socket, a [velt/net/websocket](/docs/s
 `WebSocket`:
 
 ```ts ignore
-import { serve } from "http-server";
-import { isWebSocketRequest, upgradeWebSocket } from "http-server/websocket";
+import { serve } from "velt/net/http/server";
+import { isWebSocketRequest, upgradeWebSocket } from "velt/net/http/server/websocket";
 import { WebSocket } from "velt/net/websocket";
 
 async function shout(ws: WebSocket): Promise<void> {
@@ -348,24 +348,24 @@ socket stays open, so no request is refused.
 ## Deploying to Cloudflare Workers
 
 The same program runs on Cloudflare Workers, with no change to its code. Add the
-`host-cloudflare` package to the dependencies and build for it:
+`velt/cloudflare/host` package to the dependencies and build for it:
 
 ```sh
-velt build --release --host host-cloudflare
+velt build --release --host velt/cloudflare/host
 cd target/velt/todo-workers && npx wrangler deploy
 ```
 
 There `serve` takes its requests from the Worker instead of a port, and the
-[`cloudflare`](/docs/packages/cloudflare/) package gives the program KV, D1, R2 and the cache in
+[`velt/cloudflare`](/docs/packages/cloudflare/) package gives the program KV, D1, R2 and the cache in
 place of local files. A Worker starts a fresh instance when it needs one, so keep state that
 must last in one of those rather than in module state
 ([On a JS host](/docs/packages/http-server/#on-a-js-host-velt-build---host)).
 
 ## Databases
 
-The database drivers are packages too, depended on like `http-server`:
-[`postgres`](/docs/packages/postgres/) (async, with a connection pool),
-[`sqlite`](/docs/packages/sqlite/) (embedded) and [`redis`](/docs/packages/redis/). The SQL
+The database drivers are packages too, depended on like `velt/net/http/server`:
+[`velt/db/postgres`](/docs/packages/postgres/) (async, with a connection pool),
+[`velt/db/sqlite`](/docs/packages/sqlite/) (embedded) and [`velt/db/redis`](/docs/packages/redis/). The SQL
 drivers decode rows straight into your classes with the same compile-time machinery as
 `JSON.parse`.
 

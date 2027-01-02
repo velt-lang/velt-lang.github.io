@@ -223,7 +223,7 @@ export default component(() => () => {
                         </h2>
                         <p class="m-0 max-w-[640px] text-lg text-fg-3">
                             TypeScript compiles to JavaScript, so it stops where JavaScript stops. Velt compiles to native code, so
-                            it keeps going: real number types, typed errors, every core, C libraries, and code that runs at compile
+                            it keeps going: real number types, every core, C libraries, and code that runs at compile
                             time.
                         </p>
                     </div>

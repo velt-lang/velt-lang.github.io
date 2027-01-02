@@ -196,7 +196,7 @@ requests itself).
 A package for a JavaScript platform ships the JavaScript of the host modules its
 `declare host("m")` functions call, in `hostModules` of its `package.velt`. `velt build --host
 <package>` writes the glue, the platform's entry and those modules next to the program
-([JavaScript platforms](/docs/tooling/webassembly/)). The [`cloudflare`](/docs/packages/cloudflare/#host-modules)
+([JavaScript platforms](/docs/tooling/webassembly/)). The [`velt/cloudflare`](/docs/packages/cloudflare/#host-modules)
 package's bindings to R2, D1, KV and the cache are such host functions:
 
 ```ts ignore

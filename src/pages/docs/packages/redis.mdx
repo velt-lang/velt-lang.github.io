@@ -1,21 +1,22 @@
 ---
-title: "redis"
+title: "velt/db/redis"
 description: "A Redis client close to ioredis: one multiplexed connection, pipelines, MULTI/EXEC transactions, pub/sub and TLS."
 layout: "docs"
 category: "Packages"
 order: 40
+navTitle: "Redis"
 ---
 
 import { Callout } from '@/components/mdx';
 
-# redis
+# velt/db/redis
 
 A Redis client close to ioredis: strings with expiry, counters, hashes, lists, sets, sorted sets,
 pipelines, `MULTI`/`EXEC` transactions and pub/sub, over `redis://` or `rediss://` (TLS). The
 client is written in Velt: RESP2, with sockets and TLS from [`velt/net`](/docs/std/net/).
 
 ```ts
-import { connect, subscribe, psubscribe, RedisClient, RedisPipeline, RedisReply, RedisSubscriber, RedisMessage, RedisError, ZMember, SetOptions, RedisConnectOptions } from "redis";
+import { connect, subscribe, psubscribe, RedisClient, RedisPipeline, RedisReply, RedisSubscriber, RedisMessage, RedisError, ZMember, SetOptions, RedisConnectOptions } from "velt/db/redis";
 ```
 
 ## Adding it to a program
@@ -30,9 +31,9 @@ export const pkg: Package = {
   name: "app",
   version: "0.1.0",
   dependencies: {
-    redis: { git: "https://github.com/velt-lang/velt", branch: "main", path: "packages/redis" },
+    "velt/db/redis": { git: "https://github.com/velt-lang/db", branch: "main", path: "packages/redis" },
     // Or a local checkout of the repository:
-    // redis: { path: "../velt/packages/redis" },
+    // "velt/db/redis": { path: "../db/packages/redis" },
   },
 };
 ```
@@ -43,7 +44,7 @@ The package has no native code, so it builds like any Velt package: no Rust tool
 ## A first program
 
 ```ts title="src/main.velt"
-import { connect, subscribe } from "redis";
+import { connect, subscribe } from "velt/db/redis";
 
 const redis = await connect("redis://127.0.0.1:6379/0");
 await redis.set("greeting", "hello", { ex: 60 });

@@ -4,7 +4,7 @@
  * src/main.velt of a package that depends on http-server (as `velt new <name>
  * --template api` sets it up). Check changes with `velt check` in such a package.
  */
-export const SERVER_TS = `[[k:import]] { serve } [[k:from]] [[s:"http-server"]];
+export const SERVER_TS = `[[k:import]] { serve } [[k:from]] [[s:"velt/net/http/server"]];
 
 [[k:interface]] [[t:User]] {
   id: [[t:string]];

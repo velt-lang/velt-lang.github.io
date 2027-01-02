@@ -1,12 +1,13 @@
 ---
-title: "http-server"
+title: "velt/net/http/server"
 description: "An HTTP/1.1 and HTTP/2 server written in Velt: web-standard Request/Response handlers, HTTPS, streaming, files, WebSockets, graceful stops, and Cloudflare Workers."
 layout: "docs"
 category: "Packages"
 order: 10
+navTitle: "HTTP server"
 ---
 
-# http-server
+# velt/net/http/server
 
 An HTTP server written in Velt on [velt/net](/docs/std/net/)'s TCP and TLS streams: HTTP/1.1
 keep-alive and pipelining, HTTP/2 (h2c with prior knowledge, or ALPN over TLS), HTTPS, response
@@ -17,8 +18,8 @@ Bun. They run concurrently on every core. The same program also serves on a Java
 platform such as Cloudflare Workers ([On a JS host](#on-a-js-host-velt-build---host)).
 
 ```ts
-import { serve, ServeInfo, HttpServer } from "http-server";
-import { upgradeWebSocket } from "http-server/websocket";
+import { serve, ServeInfo, HttpServer } from "velt/net/http/server";
+import { upgradeWebSocket } from "velt/net/http/server/websocket";
 ```
 
 It is a package, not part of the standard library, and it uses only public APIs: what std offers
@@ -28,12 +29,12 @@ any server (`RequestSource`, `responseParts` and `statusText` of
 [velt/net/websocket](/docs/std/net/websocket/)). std keeps the client side: `fetch`, the web types
 and the WebSocket client. For a walkthrough, see
 [Building an HTTP server](/docs/book/http-server/). For routes, middleware and the like on top
-of it, see the [`web`](/docs/packages/web/) reference package.
+of it, see the [`velt/net/http/router`](/docs/packages/web/) reference package.
 
 ## Adding it to a program
 
 There is no public package registry yet. `velt new --template api` (or `--template websocket`)
-starts a project that depends on `http-server` from the Velt repository on GitHub, pinned to the
+starts a project that depends on `velt/net/http/server` from the Velt repository on GitHub, pinned to the
 release tag of the `velt` that made it. In an existing project, add the same dependency to
 `package.velt`:
 
@@ -44,26 +45,26 @@ export const pkg: Package = {
   name: "app",
   version: "0.1.0",
   dependencies: {
-    "http-server": {
+    "velt/net/http/server": {
       git: "https://github.com/velt-lang/velt",
       branch: "main", // or tag: "v<release>", as velt new writes it
       path: "packages/http-server",
     },
     // Or a local checkout of the repository:
-    // "http-server": { path: "../velt/packages/http-server" },
+    // "velt/net/http/server": { path: "../velt/packages/http-server" },
   },
 };
 ```
 
 `velt install` (or the first `velt run`) fetches the commit and records it in `velt.lock.json`
 ([git dependencies](/docs/tooling/packages/#git-dependencies)). The package is Velt code only,
-so it needs no Rust toolchain. Import it as `"http-server"`, and its WebSocket half as
-`"http-server/websocket"`.
+so it needs no Rust toolchain. Import it as `"velt/net/http/server"`, and its WebSocket half as
+`"velt/net/http/server/websocket"`.
 
 ## A first server
 
 ```ts title="src/main.velt"
-import { serve } from "http-server";
+import { serve } from "velt/net/http/server";
 
 const server = await serve({ port: 0 }, async (req: Request): Promise<Response> => {
   const url = new URL(req.url);
@@ -138,7 +139,7 @@ of a script that the handler changes is module state, as in Node: every request 
 the same one ([module state](/docs/reference/modules/#scripts-top-level-statements)):
 
 ```ts
-import { serve } from "http-server";
+import { serve } from "velt/net/http/server";
 
 let hits = 0;
 const server = await serve({ port: 8080 }, (req: Request) => {
@@ -171,7 +172,7 @@ The check errs on the side of rejecting: a callback of a type the handler calls 
 when the handler never gets to it. Share the variable as the fix shows:
 
 ```ts
-import { serve } from "http-server";
+import { serve } from "velt/net/http/server";
 
 class Input {
   onChange: (v: string) => void = (v) => {};
@@ -242,7 +243,7 @@ body is already decoded, and with the fetched values the response is cut off.
   can.
 
 ```ts
-import { serve } from "http-server";
+import { serve } from "velt/net/http/server";
 import { BodyStream } from "velt/net/http";
 import { utf8Encode } from "velt/encoding";
 
@@ -304,7 +305,7 @@ the new file, complete.
   in a dot or a space, which Windows reads as another name (`/f.txt.` is `f.txt`).
 
 ```ts
-import { resolveUnder, serve, serveFile } from "http-server";
+import { resolveUnder, serve, serveFile } from "velt/net/http/server";
 
 await serve({ port: 8080 }, async (req: Request): Promise<Response> => {
   const path = await resolveUnder("./public", new URL(req.url).pathname);
@@ -325,7 +326,7 @@ With `tls: { cert, key }` (the certificate chain and the key, PEM text, as
 [`listenTls`](/docs/std/net/) takes them) the server speaks HTTPS:
 
 ```ts
-import { serve } from "http-server";
+import { serve } from "velt/net/http/server";
 import { readFileSync } from "velt/fs";
 
 const server = await serve(
@@ -385,8 +386,8 @@ that is queued and goes out right after it, in order, and a `receive` waits for 
 An echo server, and a client from [velt/net/websocket](/docs/std/net/websocket/) talking to it:
 
 ```ts
-import { serve } from "http-server";
-import { isWebSocketRequest, upgradeWebSocket } from "http-server/websocket";
+import { serve } from "velt/net/http/server";
+import { isWebSocketRequest, upgradeWebSocket } from "velt/net/http/server/websocket";
 import { WebSocket, connectWebSocket } from "velt/net/websocket";
 
 async function echo(ws: WebSocket): Promise<void> {
@@ -415,8 +416,8 @@ A chat room, where every message a client sends goes to everyone else in the roo
 `ws.subscribe(topic)`, and `ws.publish(topic, text)` sends to every subscriber but `ws`):
 
 ```ts
-import { serve } from "http-server";
-import { isWebSocketRequest, upgradeWebSocket } from "http-server/websocket";
+import { serve } from "velt/net/http/server";
+import { isWebSocketRequest, upgradeWebSocket } from "velt/net/http/server/websocket";
 import { WebSocket } from "velt/net/websocket";
 
 async function member(ws: WebSocket): Promise<void> {
@@ -453,7 +454,7 @@ Return `response` from the handler; from then on the connection is `stream`, a
 [velt/net](/docs/std/net/) byte stream (over TLS if the server is), released with `close()`.
 
 ```ts
-import { isUpgradeRequest, serve, upgradeConnection } from "http-server";
+import { isUpgradeRequest, serve, upgradeConnection } from "velt/net/http/server";
 import { TcpStream } from "velt/net";
 
 async function session(conn: TcpStream): Promise<void> {
@@ -516,7 +517,7 @@ response to the requests one read brought is written in one go. It is also the o
 trailers and Server-Sent Events.
 
 ```ts
-import { serveHttp, HttpRequest, HttpResponse } from "http-server";
+import { serveHttp, HttpRequest, HttpResponse } from "velt/net/http/server";
 
 const server = await serveHttp({ port: 0 }, async (req: HttpRequest, res: HttpResponse) => {
   if (req.pathIs("/hello")) {
@@ -614,7 +615,7 @@ A `HEAD` request gets the head a `GET` would and no body. A proxy streams a body
 collecting it:
 
 ```ts
-import { serveHttp, HttpRequest, HttpResponse } from "http-server";
+import { serveHttp, HttpRequest, HttpResponse } from "velt/net/http/server";
 
 const server = await serveHttp({ port: 8080 }, async (req: HttpRequest, res: HttpResponse) => {
   const upstream = await fetch(`https://example.com${req.target()}`, { signal: res.signal() });
@@ -639,10 +640,10 @@ literals (`req.pathIs("/json")`), build data per request, and keep shared mutabl
 
 ## On a JS host (`velt build --host`)
 
-The same program serves on a JavaScript platform. A program that depends on `http-server` and
+The same program serves on a JavaScript platform. A program that depends on `velt/net/http/server` and
 on a host package builds with `velt build --release --host <host package>`
 ([WebAssembly](/docs/tooling/webassembly/#javascript-platforms-velt-build---host)); the first host
-package is `host-cloudflare`, for Cloudflare Workers ([cloudflare](/docs/packages/cloudflare/)).
+package is `velt/cloudflare/host`, for Cloudflare Workers ([cloudflare](/docs/packages/cloudflare/)).
 There `serve` takes its requests from the host's request queue instead of a TCP listener. The
 handler, its `Request`, its `Response` and `ServeInfo` are the same, with no change to the code:
 

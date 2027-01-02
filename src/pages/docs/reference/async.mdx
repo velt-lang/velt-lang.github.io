@@ -169,7 +169,7 @@ Promises behave like JavaScript's, at Rust's cost:
 After `main` returns (a synchronous one, an `async` one, or the top level), the process runs
 while something can still happen, as in Node:
 
-- a listening server (the [`http-server`](/docs/packages/http-server/) package's `serve`);
+- a listening server (the [`velt/net/http/server`](/docs/packages/http-server/) package's `serve`);
 - a pending [timer](/docs/std/time/timers/) (`setTimeout`, `setInterval`) unless it is `unref()`ed;
 - tasks and promises that run or wait for a timer or I/O (`sleep`, a socket, a file, a child
   process). Spawned tasks are waited for like that too.
@@ -555,9 +555,9 @@ ending the stream is always an explicit `close()` (or `stop()`).
 | [`FileReader`](/docs/std/fs/stream/) | `for await (const line of reader.lines())` | end of file |
 | [standard input](/docs/std/process/stdin/) | `for await (const line of lines())` | end of input |
 | [`WebSocket`](/docs/std/net/websocket/) | `for await (const msg of ws)` | the peer closed the connection |
-| [`RedisSubscriber`](/docs/packages/redis/) (the `redis` package) | `for await (const m of sub)` | `sub.close()` |
+| [`RedisSubscriber`](/docs/packages/redis/) (the `velt/db/redis` package) | `for await (const m of sub)` | `sub.close()` |
 | [`Ticker`](/docs/std/time/timers/) | `for await (const n of ticker)` | the ticker is stopped |
-| [`CopyReader`](/docs/packages/postgres/) (the `postgres` package) | `for await (const chunk of reader)` | the end of the `COPY` |
+| [`CopyReader`](/docs/packages/postgres/) (the `velt/db/postgres` package) | `for await (const chunk of reader)` | the end of the `COPY` |
 
 ```ts
 import { channel, Channel, ChannelClosed } from "velt/sync";

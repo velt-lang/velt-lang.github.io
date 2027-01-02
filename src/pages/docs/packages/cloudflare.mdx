@@ -1,23 +1,23 @@
 ---
-title: "cloudflare"
+title: "velt/cloudflare"
 description: "Run Velt programs on Cloudflare Workers with host-cloudflare, and use Cloudflare's bindings: R2, D1, KV, the cache and Durable Object stubs."
 layout: "docs"
 category: "Packages"
 order: 60
-navTitle: "cloudflare (Workers)"
+navTitle: "Cloudflare Workers"
 ---
 
 import { Callout } from '@/components/mdx';
 
-# cloudflare
+# velt/cloudflare
 
 Two packages put a Velt program on [Cloudflare Workers](https://developers.cloudflare.com/workers/):
-`host-cloudflare` builds and runs it there, and `cloudflare` gives it Cloudflare's bindings,
+`velt/cloudflare/host` builds and runs it there, and `velt/cloudflare` gives it Cloudflare's bindings,
 shaped like the Workers API: [R2](https://developers.cloudflare.com/r2/),
 [D1](https://developers.cloudflare.com/d1/), [KV](https://developers.cloudflare.com/kv/), the
 [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) and
 [Durable Object](https://developers.cloudflare.com/durable-objects/) stubs. An
-[`http-server`](/docs/packages/http-server/) program serves on Workers with no change to its code.
+[`velt/net/http/server`](/docs/packages/http-server/) program serves on Workers with no change to its code.
 
 ## A Worker
 
@@ -31,16 +31,16 @@ export const pkg: Package = {
   name: "app",
   version: "0.1.0",
   dependencies: {
-    "http-server": { git: "https://github.com/velt-lang/velt", tag: "v0.6.0", path: "packages/http-server" },
-    cloudflare: { git: "https://github.com/velt-lang/velt", tag: "v0.6.0", path: "packages/cloudflare" },
-    "host-cloudflare": { git: "https://github.com/velt-lang/velt", tag: "v0.6.0", path: "packages/host-cloudflare" },
+    "velt/net/http/server": { git: "https://github.com/velt-lang/velt", tag: "v0.7.0", path: "packages/http-server" },
+    "velt/cloudflare": { git: "https://github.com/velt-lang/velt", tag: "v0.7.0", path: "packages/cloudflare" },
+    "velt/cloudflare/host": { git: "https://github.com/velt-lang/velt", tag: "v0.7.0", path: "packages/host-cloudflare" },
   },
 };
 ```
 
 ```ts ignore title="src/main.velt"
-import { serve } from "http-server";
-import { kvNamespace } from "cloudflare";
+import { serve } from "velt/net/http/server";
+import { kvNamespace } from "velt/cloudflare";
 
 await serve({ port: 8080 }, async (req: Request): Promise<Response> => {
   const kv = kvNamespace("KV");
@@ -53,12 +53,12 @@ await serve({ port: 8080 }, async (req: Request): Promise<Response> => {
 Build it for the Worker, then deploy with Cloudflare's `wrangler`:
 
 ```sh
-velt build --release --host host-cloudflare
+velt build --release --host velt/cloudflare/host
 cd target/velt/app-workers
 npx wrangler deploy        # or `npx wrangler dev` to run it locally
 ```
 
-`velt build --host host-cloudflare` builds the program as a `wasm32-unknown-unknown` module and
+`velt build --host velt/cloudflare/host` builds the program as a `wasm32-unknown-unknown` module and
 writes a directory, `target/velt/<name>-workers/` (or `-o <dir>`): `program.wasm`, the runtime's
 JavaScript glue, the host modules of the packages it uses, `worker.mjs` (the Worker's entry) and
 a `wrangler.toml`. The `wrangler.toml` is written only when there is none, so declare your
@@ -86,7 +86,7 @@ On Workers:
 ## Bindings
 
 ```ts ignore
-import { caches, d1Database, durableObjectNamespace, kvNamespace, r2Bucket } from "cloudflare";
+import { caches, d1Database, durableObjectNamespace, kvNamespace, r2Bucket } from "velt/cloudflare";
 
 const bucket = r2Bucket("BUCKET");
 const db = d1Database("DB");
@@ -101,7 +101,7 @@ A binding is named as in the Worker's env (`binding = "BUCKET"` in `wrangler.tom
 - Async methods reject with `IoError`: code `ENOENT` when the env has no binding of that name
   and kind, else the name of the error Cloudflare threw (D1's errors are `Error`, with D1's
   message).
-- The bindings work in `--host host-cloudflare` builds only: on a native target, a call of one
+- The bindings work in `--host velt/cloudflare/host` builds only: on a native target, a call of one
   is a compile error.
 
 ### R2
@@ -201,7 +201,7 @@ KV's `getWithMetadata` and metadata; D1's `raw()` and sessions; WebSockets to Du
 
 ## Host modules
 
-`cloudflare` reaches Cloudflare through a host module of its own, JavaScript that the build
+`velt/cloudflare` reaches Cloudflare through a host module of its own, JavaScript that the build
 copies into the Worker. Any package can do the same for a service the platform offers: it
 declares the functions with [`declare host("<module>")`](/docs/reference/host-functions/) and
 lists the module's JavaScript under `hostModules` in its

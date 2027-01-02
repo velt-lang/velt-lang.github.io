@@ -42,34 +42,34 @@ import { slugify } from "textkit";
 
 ## Official packages
 
-The SQLite, PostgreSQL and Redis drivers, the HTTP server, the `web` router and the Cloudflare
+The SQLite, PostgreSQL and Redis drivers, the HTTP server, the `velt/net/http/router` router and the Cloudflare
 bindings are packages in the Velt repository, not part of the standard library:
-[`sqlite`](/docs/packages/sqlite/), [`postgres`](/docs/packages/postgres/),
-[`redis`](/docs/packages/redis/), [`http-server`](/docs/packages/http-server/),
-[`web`](/docs/packages/web/), and [`cloudflare`](/docs/packages/cloudflare/) with
-`host-cloudflare` ([all packages](/docs/packages/)). Until there is a
+[`velt/db/sqlite`](/docs/packages/sqlite/), [`velt/db/postgres`](/docs/packages/postgres/),
+[`velt/db/redis`](/docs/packages/redis/), [`velt/net/http/server`](/docs/packages/http-server/),
+[`velt/net/http/router`](/docs/packages/web/), and [`velt/cloudflare`](/docs/packages/cloudflare/) with
+`velt/cloudflare/host` ([all packages](/docs/packages/)). Until there is a
 public registry, depend on one through a [git dependency](#git-dependencies) on the repository
 (what `velt new --template api` writes), or on a checkout of it with a `path`:
 
 ```ts ignore
 dependencies: {
-  "http-server": {
+  "velt/net/http/server": {
     git: "https://github.com/velt-lang/velt",
-    tag: "v0.6.0",                         // the release your toolchain is
+    tag: "v0.7.0",                         // the release your toolchain is
     path: "packages/http-server",
   },
-  sqlite: { path: "../velt/packages/sqlite" },
+  "velt/db/sqlite": { path: "../db/packages/sqlite" },
 },
 ```
 
-`sqlite` and `postgres` have [native code](#packages-with-native-code), so the program lists
-them in `allowNative`: by name for a path dependency (`allowNative: ["sqlite"]`), and with the
+`velt/db/sqlite` and `velt/db/postgres` have [native code](#packages-with-native-code), so the program lists
+them in `allowNative`: by name for a path dependency (`allowNative: ["velt/db/sqlite"]`), and with the
 repository for a git one
-(`allowNative: [{ name: "sqlite", git: "https://github.com/velt-lang/velt" }]`). `sqlite` calls SQLite through `declare c` and
+(`allowNative: [{ name: "velt/db/sqlite", git: "https://github.com/velt-lang/db" }]`). `velt/db/sqlite` calls SQLite through `declare c` and
 compiles SQLite's C sources with the pinned zig the first time (`velt` downloads zig once);
-`postgres` is a Rust crate, which a git or path dependency builds with cargo, so it needs Rust.
-For a git dependency, allow either build with `VELT_NATIVE_FROM_SOURCE=1`. `redis` and
-`http-server` are written in Velt and need nothing else.
+`velt/db/postgres` is a Rust crate, which a git or path dependency builds with cargo, so it needs Rust.
+For a git dependency, allow either build with `VELT_NATIVE_FROM_SOURCE=1`. `velt/db/redis` and
+`velt/net/http/server` are written in Velt and need nothing else.
 
 ## Git dependencies
 
@@ -437,8 +437,8 @@ declares. Such code runs with no safety net, so a program uses a package with na
 its root `package.velt` lists it in [`allowNative`](/docs/tooling/manifest/#allownative):
 
 ```ts ignore
-dependencies: { sqlite: { path: "../velt/packages/sqlite" } },
-allowNative: ["sqlite"],
+dependencies: { sqlite: { path: "../db/packages/sqlite" } },
+allowNative: ["velt/db/sqlite"],
 ```
 
 Installing or building with a package with native code that the list leaves out, anywhere among

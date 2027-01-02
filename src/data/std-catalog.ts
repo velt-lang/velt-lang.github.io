@@ -127,10 +127,10 @@ export const CATEGORIES: Category[] = [
  * database drivers, which are libraries rather than std. Name, one-liner, page.
  */
 export const PACKAGES: [pkg: string, line: string, href: string][] = [
-    ['http-server', 'An HTTP/1.1 and HTTP/2 server with web-standard Request and Response handlers.', '/docs/packages/http-server/'],
-    ['sqlite', 'Embedded SQLite close to better-sqlite3, and an engine written in Velt.', '/docs/packages/sqlite/'],
-    ['postgres', 'A PostgreSQL client close to node-postgres.', '/docs/packages/postgres/'],
-    ['redis', 'A Redis client close to ioredis: pipelines, transactions, pub/sub.', '/docs/packages/redis/'],
-    ['web', 'A reference router and middleware on http-server (its API may change).', '/docs/packages/web/'],
-    ['cloudflare', 'Cloudflare Workers: R2, D1, KV, cache and Durable Object bindings, with host-cloudflare.', '/docs/packages/cloudflare/'],
+    ['velt/net/http/server', 'An HTTP/1.1 and HTTP/2 server with web-standard Request and Response handlers.', '/docs/packages/http-server/'],
+    ['velt/db/sqlite', 'Embedded SQLite close to better-sqlite3, and an engine written in Velt.', '/docs/packages/sqlite/'],
+    ['velt/db/postgres', 'A PostgreSQL client close to node-postgres.', '/docs/packages/postgres/'],
+    ['velt/db/redis', 'A Redis client close to ioredis: pipelines, transactions, pub/sub.', '/docs/packages/redis/'],
+    ['velt/net/http/router', 'A reference router and middleware on the HTTP server (its API may change).', '/docs/packages/web/'],
+    ['velt/cloudflare', 'Cloudflare Workers: R2, D1, KV, cache and Durable Object bindings, with velt/cloudflare/host.', '/docs/packages/cloudflare/'],
 ];

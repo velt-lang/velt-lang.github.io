@@ -1,21 +1,22 @@
 ---
-title: "postgres"
+title: "velt/db/postgres"
 description: "A PostgreSQL client close to node-postgres: connections, pools, typed rows, transactions, batches and streamed COPY."
 layout: "docs"
 category: "Packages"
 order: 30
+navTitle: "PostgreSQL"
 ---
 
 import { Callout } from '@/components/mdx';
 
-# postgres
+# velt/db/postgres
 
 A PostgreSQL client with an API close to node-postgres. The driver is the package's native
 library (Rust over tokio-postgres and rustls, on Velt's own sockets). Every call that talks to the
 server is async.
 
 ```ts
-import { connect, createPool, Client, Pool, PoolOptions, Transaction, CopyReader, CopyWriter, PgError } from "postgres";
+import { connect, createPool, Client, Pool, PoolOptions, Transaction, CopyReader, CopyWriter, PgError } from "velt/db/postgres";
 ```
 
 ## Adding it to a program
@@ -30,13 +31,13 @@ export const pkg: Package = {
   name: "app",
   version: "0.1.0",
   dependencies: {
-    postgres: { git: "https://github.com/velt-lang/velt", branch: "main", path: "packages/postgres" },
+    "velt/db/postgres": { git: "https://github.com/velt-lang/db", branch: "main", path: "packages/postgres" },
     // Or a local checkout of the repository:
-    // postgres: { path: "../velt/packages/postgres" },
+    // "velt/db/postgres": { path: "../db/packages/postgres" },
   },
   // The package has native code, so the program allows it: with the repository for a git
-  // dependency, or by name (`allowNative: ["postgres"]`) for a path one.
-  allowNative: [{ name: "postgres", git: "https://github.com/velt-lang/velt" }],
+  // dependency, or by name (`allowNative: ["velt/db/postgres"]`) for a path one.
+  allowNative: [{ name: "velt/db/postgres", git: "https://github.com/velt-lang/db" }],
 };
 ```
 
@@ -50,7 +51,7 @@ prebuilt libraries, and then needs no Rust
 ## A first query
 
 ```ts title="src/main.velt"
-import { connect, createPool } from "postgres";
+import { connect, createPool } from "velt/db/postgres";
 
 struct User {
   id: i64;

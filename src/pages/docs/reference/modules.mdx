@@ -511,7 +511,7 @@ A `velt:` specifier is an error; std modules are `velt/<area>`.
 `velt` and `std` are reserved for the standard library: no package or dependency may have either
 name (``the package name `velt` is reserved for the standard library``). The database drivers and
 the HTTP server are packages, not std modules: `"sqlite"`, `"postgres"`, `"redis"` and
-`"http-server"` are imported by the name of the dependency that provides them
+`"velt/net/http/server"` are imported by the name of the dependency that provides them
 ([Packages](/docs/packages/)).
 
 The prelude (strings, arrays, `Map`, `Math`, `JSON`, `Error`, `Comparable`, `Mutex`, `assert`,

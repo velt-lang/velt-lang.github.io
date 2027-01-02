@@ -19,7 +19,7 @@ Velt programs compile to WebAssembly for two kinds of host:
 velt run --target wasm32-wasip1 hello.velt             # builds, then `wasmtime run --dir=. …`
 velt build --target wasm32-unknown-unknown hello.velt  # hello.wasm + velt_web.mjs
 velt run --target wasm32-unknown-unknown hello.velt    # runs it with node and the glue
-velt build --release --host host-cloudflare            # a Cloudflare Worker (below)
+velt build --release --host velt/cloudflare/host            # a Cloudflare Worker (below)
 ```
 
 `velt run --target wasm32-unknown-unknown` runs `node velt_web.mjs`, which needs node 20.16 or
@@ -83,9 +83,9 @@ Differences from native targets and Node:
   promise. Await or `catch` the kept promise too.
 
 **Not available**: TCP sockets, child processes and the database packages; the link fails with
-a note naming the missing runtime function. The [`http-server`](/docs/packages/http-server/)
+a note naming the missing runtime function. The [`velt/net/http/server`](/docs/packages/http-server/)
 package's `serve` runs only in a [`--host` build](#javascript-platforms-velt-build---host).
-Packages with [native code](/docs/book/native-packages/) can't be used (``package `sqlite` has
+Packages with [native code](/docs/book/native-packages/) can't be used (``package `velt/db/sqlite` has
 native code, which cannot be used for WebAssembly (wasm32-wasip1)``). On `wasm32-wasip1`,
 `fetch` links but rejects with `IoError` `ENOTSUP` (there is no network), so code that only
 builds `Response`s runs. Browser modules have no file system.
@@ -142,10 +142,10 @@ with what a host function threw).
 A **host package** describes a JavaScript platform: its target, a condition for conditional
 imports, its entry module and the configuration files to start from. `velt build --host
 <package>` builds the program for the platform of a host package among its dependencies.
-`host-cloudflare`, for Cloudflare Workers, is the first ([cloudflare](/docs/packages/cloudflare/)):
+`velt/cloudflare/host`, for Cloudflare Workers, is the first ([cloudflare](/docs/packages/cloudflare/)):
 
 ```sh
-velt build --release --host host-cloudflare
+velt build --release --host velt/cloudflare/host
 cd target/velt/app-workers && npx wrangler deploy
 ```
 
@@ -162,7 +162,7 @@ cd target/velt/app-workers && npx wrangler deploy
 - Every host module the program calls must come from exactly one package that lists it under
   `hostModules` in its manifest ([host modules](/docs/packages/cloudflare/#host-modules)).
 
-[`http-server`](/docs/packages/http-server/#on-a-js-host-velt-build---host)'s `serve` runs
+[`velt/net/http/server`](/docs/packages/http-server/#on-a-js-host-velt-build---host)'s `serve` runs
 on every such platform with no change to the program. A host package is an ordinary package
 whose [`package.velt`](/docs/tooling/manifest/) has a `host` field, so a new platform needs no
 change to the compiler:

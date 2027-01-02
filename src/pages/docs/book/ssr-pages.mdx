@@ -127,11 +127,11 @@ naming the component.
 `renderToStream` turns a page into a streamed response body, a `BodyStream` for
 `new Response`: the markup above each async component goes out before the component is awaited,
 so the browser gets the top of the page while the rest loads. Serving it takes an HTTP server,
-the [`http-server`](/docs/packages/http-server/) package
+the [`velt/net/http/server`](/docs/packages/http-server/) package
 ([adding it](/docs/book/http-server/#setting-up)). A whole app in `src/main.tsx`:
 
 ```tsx ignore title="src/main.tsx"
-import { serve } from "http-server";
+import { serve } from "velt/net/http/server";
 import { raw, renderToStream } from "velt/jsx";
 
 async function loadComments(post: string): Promise<string[]> {

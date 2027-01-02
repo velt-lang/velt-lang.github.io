@@ -397,7 +397,7 @@ console.[[f:log]](user.name);`,
   name: [[s:"app"]],
   version: [[s:"0.1.0"]],
   velt: [[s:"0.6"]],
-  allowNative: [[[s:"sqlite"]]],   [[c:// nothing else may run C]]
+  allowNative: [[[s:"velt/db/sqlite"]]],   [[c:// nothing else may run C]]
 };`,
             },
             {
@@ -449,8 +449,8 @@ console.[[f:log]](user.name);`,
                 href: '/docs/packages/cloudflare/',
                 what: 'The same `http-server` program deploys to Cloudflare Workers, with a `cloudflare` package for R2, D1, KV, the cache and Durable Object stubs.',
                 ts: 'A Workers-specific framework and its own APIs.',
-                code: `[[c:# package.velt depends on http-server, cloudflare, host-cloudflare]]
-[[c:$]] velt build --release --host host-cloudflare
+                code: `[[c:# package.velt depends on http-server, cloudflare, velt/cloudflare/host]]
+[[c:$]] velt build --release --host velt/cloudflare/host
 [[c:$]] cd target/velt/app-workers && npx wrangler deploy`,
             },
             {

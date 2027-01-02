@@ -34,7 +34,7 @@ export interface Target {
 }
 
 /** An http-server program: it runs natively and, unchanged, as a Worker. */
-const SERVER = `[[k:import]] { serve } [[k:from]] [[s:"http-server"]];
+const SERVER = `[[k:import]] { serve } [[k:from]] [[s:"velt/net/http/server"]];
 
 [[k:await]] [[f:serve]]({ port: [[n:8080]] }, (req: [[t:Request]]): [[t:Response]] => {
   [[k:const]] name = [[k:new]] [[t:URL]](req.url).searchParams.[[f:get]]([[s:"name"]]) ?? [[s:"world"]];
@@ -121,12 +121,12 @@ console.[[f:log]]([[f:greet]]([[s:"Ada"]]));`,
         id: 'workers',
         name: 'Cloudflare Workers',
         runs: 'At the edge, with bindings',
-        triple: '--host host-cloudflare',
+        triple: '--host velt/cloudflare/host',
         tone: 'peach',
         icon: 'M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1 9z',
         isNew: true,
         headline: 'The same server, deployed to the edge.',
-        body: '`velt build --host` builds for a JavaScript platform described by a host package. `host-cloudflare` is the first: the output is a Worker, ready for wrangler.',
+        body: '`velt build --host` builds for a JavaScript platform described by a host package. `velt/cloudflare/host` is the first: the output is a Worker, ready for wrangler.',
         facts: [
             "`http-server`'s `serve` runs with no change to the program",
             'A host package is an ordinary package: new platforms need no compiler change',
@@ -138,8 +138,8 @@ console.[[f:log]]([[f:greet]]([[s:"Ada"]]));`,
             { file: 'src/main.velt', code: SERVER, same: true },
             {
                 file: 'terminal',
-                code: `[[c:# package.velt depends on http-server, cloudflare, host-cloudflare]]
-[[c:$]] velt build --release --host host-cloudflare
+                code: `[[c:# package.velt depends on http-server, cloudflare, velt/cloudflare/host]]
+[[c:$]] velt build --release --host velt/cloudflare/host
 [[c:$]] cd target/velt/app-workers && npx wrangler deploy`,
             },
         ],

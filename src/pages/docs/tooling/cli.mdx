@@ -100,7 +100,7 @@ velt run   [<file.velt>] [--release] [-g] [--target <triple>] [--cpu <name>]
   ([WebAssembly](/docs/tooling/webassembly/)); `--target x86_64-apple-darwin` cross-builds on Apple
   silicon.
 - `--host <package>` builds for the JavaScript platform of a host package among the
-  dependencies (`velt build --release --host host-cloudflare` for Cloudflare Workers): its
+  dependencies (`velt build --release --host velt/cloudflare/host` for Cloudflare Workers): its
   target, and its condition for conditional imports. The output is a directory,
   `target/velt/<name>-<condition>/` (or `-o <dir>`), with the module, the runtime's glue, the
   packages' host modules, the host package's entry and its configuration files (written only
@@ -404,10 +404,10 @@ velt init --editor vscode [--dir <dir>]
 | `websocket` | a WebSocket chat server and terminal client, with an end-to-end test |
 | `lib` | a library: exports with `/** */` doc comments for `velt doc`, tests, ready for `velt publish` |
 
-The `api` and `websocket` projects depend on the `http-server` package from the Velt repository
-on GitHub, at the tag of the toolchain's release (`tag: "v0.6.0"`), so a project gets the server
+The `api` and `websocket` projects depend on the `velt/net/http/server` package from the Velt repository
+on GitHub, at the tag of the toolchain's release (`tag: "v0.7.0"`), so a project gets the server
 its toolchain was released with; a toolchain built from any other commit takes it from the
-`main` branch ([`http-server`](/docs/packages/http-server/), [git
+`main` branch ([`velt/net/http/server`](/docs/packages/http-server/), [git
 dependencies](/docs/tooling/packages/#git-dependencies)).
 
 Every template builds, passes `velt test` and is formatted. `velt init` writes the same files

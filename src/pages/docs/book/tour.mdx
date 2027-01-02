@@ -251,11 +251,11 @@ JSON work, see [`velt/encoding/json`](/docs/std/encoding/json/).
 
 ## An HTTP server
 
-The HTTP server is the [`http-server`](/docs/packages/http-server/) package, written in Velt.
+The HTTP server is the [`velt/net/http/server`](/docs/packages/http-server/) package, written in Velt.
 `velt new todo --template api` makes a package that depends on it:
 
 ```ts ignore title="src/main.velt"
-import { serve } from "http-server";
+import { serve } from "velt/net/http/server";
 
 let hits = 0;
 const server = await serve({ port: 8080 }, (req: Request): Response => {

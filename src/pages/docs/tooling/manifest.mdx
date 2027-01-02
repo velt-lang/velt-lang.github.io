@@ -31,9 +31,9 @@ export const pkg: Package = {
       sha256: "<64 lowercase hex digits>",
       strip: 1,
     },
-    "http-server": {            // from a git repository
+    "velt/net/http/server": {            // from a git repository
       git: "https://github.com/velt-lang/velt",
-      tag: "v0.6.0",
+      tag: "v0.7.0",
       path: "packages/http-server",
     },
   },
@@ -132,7 +132,7 @@ and relative imports (`"./x"`) never do. Names that aren't identifiers are quote
 (`"my-lib": "1.0"`, `"@sigx/reactivity": { path: "../reactivity" }`; a scoped dependency needs
 a `path`, `git` or `url`). `{ git: "https://…", branch: "main", path: "packages/x" }` takes the package
 from a git repository ([git dependencies](/docs/tooling/packages/#git-dependencies)): a Velt package, or an
-npm package (or a whole workspace of them) compiled from its TypeScript sources. The official packages (`sqlite`, `postgres`, `redis`, `http-server`) come this way or by
+npm package (or a whole workspace of them) compiled from its TypeScript sources. The official packages (`velt/db/sqlite`, `velt/db/postgres`, `velt/db/redis`, `velt/net/http/server`) come this way or by
 `path` ([official packages](/docs/tooling/packages/#official-packages)).
 `{ url, sha256, strip?, path?, version? }` takes it from a release archive
 ([release archives](/docs/tooling/packages/#release-archives)):
@@ -274,8 +274,8 @@ with any other package that has native code, anywhere among its dependencies, is
 names the chain of dependencies and the line to add.
 
 ```text
-package `sqlite` (through `orm` → `sqlite`) has native code, which runs with no safety net
-allow it in package.velt, if you trust it: allowNative: ["sqlite"]
+package `velt/db/sqlite` (through `orm` → `velt/db/sqlite`) has native code, which runs with no safety net
+allow it in package.velt, if you trust it: allowNative: ["velt/db/sqlite"]
 ```
 
 - Only the root package's list applies. At a [workspace](/docs/tooling/packages/#workspaces)'s
@@ -305,7 +305,7 @@ When `velt check` passes, it ends with what the list allows: each package's C li
 it has a Rust crate, and each piece of its unsafe code by file and line
 ([what a program trusts](/docs/tooling/packages/#what-a-program-trusts)).
 
-<Callout title="Coming from 0.5">A program that uses `sqlite` or `postgres` lists it here: `allowNative: ["sqlite"]`. Then run `velt install` once, since `velt.lock.json` records the list. `redis` has no native code and needs no entry.</Callout>
+<Callout title="Coming from 0.5">A program that uses `velt/db/sqlite` or `velt/db/postgres` lists it here: `allowNative: ["velt/db/sqlite"]`. Then run `velt install` once, since `velt.lock.json` records the list. `velt/db/redis` has no native code and needs no entry.</Callout>
 
 ## `build`
 
@@ -424,7 +424,7 @@ dependency. It is generated JSON, pretty-printed with a stable key order so diff
 in a [workspace](/docs/tooling/packages/#workspaces), `"workspace+<member dir>"`, `checksum`, `dependencies`, and for a package with
 native code a `"native"` object with the checksum of its prebuilt library for every published
 target). It also records the root's [`allowNative`](#allownative) list, sorted
-(`"allowNative": ["sqlite"]`), so a change of what the program trusts shows in the lockfile's
+(`"allowNative": ["velt/db/sqlite"]`), so a change of what the program trusts shows in the lockfile's
 diff, and as `overrides` the dependencies whose source the root's own entry chose. A workspace's
 lockfile has no list. In a package with a [`velt` field](#velt), it also records the velt version that builds the
 package, `"velt": "0.2.1"`: the one that created the lock, kept until `velt update` (or until

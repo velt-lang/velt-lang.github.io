@@ -132,7 +132,7 @@ libraries, so they are [packages](/docs/packages/), written on public std APIs o
 [http-server](/docs/packages/http-server/) (`serve`, with web-standard `Request` and `Response`
 handlers), [sqlite](/docs/packages/sqlite/), [postgres](/docs/packages/postgres/) and
 [redis](/docs/packages/redis/). A program imports a package by its name
-(`import { serve } from "http-server"`) once `package.velt` lists it in `dependencies`. std keeps
+(`import { serve } from "velt/net/http/server"`) once `package.velt` lists it in `dependencies`. std keeps
 what any of them builds on: `fetch` and the web types, [`velt/net/http/h2`](/docs/std/net/http/h2/),
 [`velt/db`](/docs/std/db/), [`velt/dev`](/docs/std/dev/), [`velt/ffi`](/docs/std/ffi/) for
 C libraries (and [`velt/native`](/docs/std/native/) for a Rust crate), and the

@@ -10,10 +10,8 @@ order: 20
 
 ## Install
 
-A released toolchain brings its own linker, so you need nothing else: no Visual Studio Build
-Tools, Xcode or C compiler. Optionally, **LLVM/clang 16 or newer** makes `--release` builds
-faster programs; on macOS a Homebrew LLVM (`brew install llvm`) is preferred to Apple's clang
-when both are installed ([Which clang](/docs/tooling/platforms/#which-clang)).
+You need nothing else on the machine: no Visual Studio Build Tools, Xcode, LLVM or C compiler.
+Coming from 0.6? See [Upgrading from 0.6](/docs/book/upgrading/).
 
 Install the latest release. On Linux and macOS:
 
@@ -30,35 +28,35 @@ irm https://github.com/velt-lang/velt/releases/latest/download/get-velt.ps1 | ie
 The installer puts the toolchain in `~/.velt/toolchains/<version>` and the `velt` launcher in
 `~/.velt/bin`, which it adds to your `PATH` (on Windows `%LOCALAPPDATA%\velt\toolchains\<version>`
 and `%LOCALAPPDATA%\velt\bin`, added to your user `Path`). Several versions can be installed side
-by side; each package runs the one its manifest names (below). To uninstall, delete `~/.velt`
-(`%LOCALAPPDATA%\velt`) and remove its `bin` directory from your `PATH`. Open a new terminal and
-check the installation:
+by side; each package runs the one its manifest names (below). Open a new terminal and check the
+installation:
 
 ```sh
 velt doctor
 ```
 
-`velt doctor` checks the toolchain and builds and runs a hello world. Installer options and
-other platforms: [Platforms and installation](/docs/tooling/platforms/).
+`velt doctor` checks the toolchain and builds and runs a hello world. Installer options, other
+platforms and how to uninstall: [Platforms and installation](/docs/tooling/platforms/#installing-a-release).
 
 ### From source
 
-Building Velt yourself needs **Rust** (stable), from [rustup.rs](https://rustup.rs), and a
-system linker, which a build from source uses: the *Build Tools for Visual Studio* ("Desktop
-development with C++") on Windows, `build-essential` (or `gcc`) on Linux, the Xcode command line
-tools on macOS.
+Building Velt yourself needs **Rust**, from [rustup.rs](https://rustup.rs), and a system linker:
+the *Build Tools for Visual Studio* ("Desktop development with C++") on Windows,
+`build-essential` (or `gcc`) on Linux, the Xcode command line tools on macOS. The compiler is
+written in Rust, and the `velt` command and its launcher in Velt. The package script builds all
+of them into one directory, and the install script puts it beside your released versions:
 
 ```sh
 git clone https://github.com/velt-lang/velt
 cd velt
-cargo build --release -p veltc -p velt_rt
-./target/release/velt doctor
+scripts/package.sh --no-bundled-linker --no-musl --no-archive
+scripts/install.sh dist/velt-*/
+velt doctor
 ```
 
-Put `target/release` on your `PATH`, or build a self-contained toolchain directory with
-`scripts/package.sh` (Linux, macOS) or `scripts/package.ps1` (Windows) and install it with the
-matching `install` script, beside released versions
-([Platforms and installation](/docs/tooling/platforms/)).
+On Windows the scripts are `package.ps1` and `install.ps1`. `cargo build --release -p veltc -p velt_support`
+builds only the compiler: it compiles and runs programs, and has no package manager
+([Building and installing a distribution](/docs/tooling/platforms/#building-and-installing-a-distribution)).
 
 ## Your first program
 
@@ -71,7 +69,7 @@ console.log(`Hello, ${name}!`);
 
 ```sh
 velt run hello.velt              # debug build (Cranelift, compiles fast), then run
-velt run --release hello.velt    # optimized build (LLVM -O3 when clang is installed)
+velt run --release hello.velt    # optimized build (LLVM -O3)
 velt build hello.velt            # just build: ./target/velt/hello
 ```
 
@@ -122,11 +120,11 @@ hello/
 ```ts ignore
 import type { Package } from "velt/package";
 
-export const pkg: Package = { name: "hello", version: "0.1.0", velt: "0.6" };
+export const pkg: Package = { name: "hello", version: "0.1.0", velt: "0.7" };
 ```
 
 The manifest is written in Velt but holds only data: `velt` reads it without running it
-([`package.velt`](/docs/tooling/manifest/)). `velt: "0.6"` records the velt version the package
+([`package.velt`](/docs/tooling/manifest/)). `velt: "0.7"` records the velt version the package
 was made with: the `velt` command runs that version, so installing a newer velt doesn't change
 how the package builds ([`velt toolchain`](/docs/tooling/cli/#velt-toolchain)). In an editor, the language server completes its
 fields, explains them on hover and reports the same errors `velt` would.
@@ -199,7 +197,7 @@ The everyday commands, inside the package:
 | `velt build --release` | an optimized binary in `target/velt/hello` |
 
 Other templates start you off with a bigger skeleton: `velt new todo --template api` (a JSON
-HTTP API on the [`http-server`](/docs/packages/http-server/) package, which its `package.velt`
+HTTP API on the [`velt/net/http/server`](/docs/packages/http-server/) package, which its `package.velt`
 lists as a dependency), `--template cli` (a command-line tool), `--template websocket` (a chat
 server and client), `--template lib` (a library to publish). `velt init` does the same in the
 current directory.

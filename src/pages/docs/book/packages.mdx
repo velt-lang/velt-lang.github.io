@@ -98,9 +98,9 @@ A package's `dependencies` in `package.velt` say where each one comes from:
 dependencies: {
   textkit: "0.1",                                    // a registry, semver requirement
   util: { path: "../util" },                         // a local directory
-  "http-server": {                                   // a git repository
+  "velt/net/http/server": {                                   // a git repository
     git: "https://github.com/velt-lang/velt",
-    tag: "v0.6.0",
+    tag: "v0.7.0",
     path: "packages/http-server",                    // the package's directory in it
   },
 },
@@ -128,12 +128,12 @@ the lockfile, for reproducible builds. Commit `velt.lock.json` for applications.
 ## Official packages
 
 The HTTP server and the database drivers are packages in the Velt repository's `packages/`
-directory, not part of the standard library: [`http-server`](/docs/packages/http-server/),
-[`web`](/docs/packages/web/), [`sqlite`](/docs/packages/sqlite/), [`postgres`](/docs/packages/postgres/),
-[`redis`](/docs/packages/redis/) and [`cloudflare`](/docs/packages/cloudflare/). Until there is a public registry, depend on one with a git
+directory, not part of the standard library: [`velt/net/http/server`](/docs/packages/http-server/),
+[`velt/net/http/router`](/docs/packages/web/), [`velt/db/sqlite`](/docs/packages/sqlite/), [`velt/db/postgres`](/docs/packages/postgres/),
+[`velt/db/redis`](/docs/packages/redis/) and [`velt/cloudflare`](/docs/packages/cloudflare/). Until there is a public registry, depend on one with a git
 dependency as above, or with a `path` into a checkout of the repository. `velt new --template api`
-starts a project that depends on `http-server`. `sqlite` calls SQLite through `declare c` and `postgres` includes a Rust crate, so a program
-lists them in [`allowNative`](/docs/tooling/manifest/#allownative); `redis` is plain Velt
+starts a project that depends on `velt/net/http/server`. `velt/db/sqlite` calls SQLite through `declare c` and `velt/db/postgres` includes a Rust crate, so a program
+lists them in [`allowNative`](/docs/tooling/manifest/#allownative); `velt/db/redis` is plain Velt
 ([native code](/docs/tooling/packages/#packages-with-native-code)).
 [Official packages](/docs/tooling/packages/#official-packages) has the details.
 

@@ -1,31 +1,32 @@
 ---
-title: "web"
+title: "velt/net/http/router"
 description: "A reference router and middleware on http-server: routes with parameters, sub-apps, typed per-request variables, CORS, logging, rate and body limits, compression, static files."
 layout: "docs"
 category: "Packages"
 order: 50
+navTitle: "HTTP router"
 ---
 
 import { Callout } from '@/components/mdx';
 
-# web
+# velt/net/http/router
 
-A small router and middleware on [`http-server`](/docs/packages/http-server/), over the Fetch
+A small router and middleware on [`velt/net/http/server`](/docs/packages/http-server/), over the Fetch
 types: method routes with path parameters and wildcards, sub-apps, onion middleware, typed
 per-request variables, error and not-found handlers, and the middleware `cors`, `logger`,
 `requestId`, `rateLimit`, `bodyLimit`, `compress` and `serveStatic`.
 
 <Callout kind="warn" title="A reference package">
-`web` is held to full quality, but it is a reference: read it as the guide to building a
-framework on `http-server`. Its API may change until it is promoted to a supported framework.
+`velt/net/http/router` is held to full quality, but it is a reference: read it as the guide to building a
+framework on `velt/net/http/server`. Its API may change until it is promoted to a supported framework.
 Its [README](https://github.com/velt-lang/velt/blob/v0.6.0/packages/web/README.md) is the full
 API; this page gives the shape and what to watch for.
 </Callout>
 
 ## Adding it to a program
 
-Like the other [official packages](/docs/packages/), `web` lives in the Velt repository's
-`packages/`. Depend on it, and on `http-server`, from there:
+Like the other [official packages](/docs/packages/), `velt/net/http/router` lives in the Velt repository's
+`packages/`. Depend on it, and on `velt/net/http/server`, from there:
 
 ```ts ignore title="package.velt"
 import type { Package } from "velt/package";
@@ -34,8 +35,8 @@ export const pkg: Package = {
   name: "app",
   version: "0.1.0",
   dependencies: {
-    "http-server": { git: "https://github.com/velt-lang/velt", tag: "v0.6.0", path: "packages/http-server" },
-    web: { git: "https://github.com/velt-lang/velt", tag: "v0.6.0", path: "packages/web" },
+    "velt/net/http/server": { git: "https://github.com/velt-lang/velt", tag: "v0.7.0", path: "packages/http-server" },
+    "velt/net/http/router": { git: "https://github.com/velt-lang/velt", tag: "v0.7.0", path: "packages/http-router" },
   },
 };
 ```
@@ -43,8 +44,8 @@ export const pkg: Package = {
 ## An app
 
 ```ts ignore title="src/main.velt"
-import { serve } from "http-server";
-import { App, cors, logger } from "web";
+import { serve } from "velt/net/http/server";
+import { App, cors, logger } from "velt/net/http/router";
 
 struct Vars {
   user: string;
@@ -111,7 +112,7 @@ A middleware is a plain function from the handler it wraps to a new handler, ove
 types, so it works on bare `serve` too: `serve(opts, poweredBy("velt")(handler))`.
 
 ```ts ignore
-import { Handler, Middleware } from "web";
+import { Handler, Middleware } from "velt/net/http/router";
 
 function poweredBy(name: string): Middleware {
   return (next: Handler): Handler => async (req: Request): Promise<Response> => {
@@ -165,8 +166,8 @@ copy of what it captures on each call, like a handler, and a change to that copy
   makes that worse. Key on what a client can't vary at will: the address, and for IPv6 its /64.
 
 ```ts ignore
-import { serve, ServeInfo } from "http-server";
-import { App, rateLimit } from "web";
+import { serve, ServeInfo } from "velt/net/http/server";
+import { App, rateLimit } from "velt/net/http/router";
 
 const app = new App<number>(() => 0);
 app.use(
@@ -208,7 +209,7 @@ outside the middleware whose responses it compresses: `app.use(compress())` firs
 - Bodies stream through the encoder with backpressure. `text/event-stream` is flushed after every
   chunk, so each event arrives when it is sent.
 
-## Building a framework on `http-server`
+## Building a framework on `velt/net/http/server`
 
 The README's last section lists what the package had to get right, in the order you will meet
 it: handlers copy what they capture per request (so route tables go in `shared(...)`), a router

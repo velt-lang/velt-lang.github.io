@@ -19,11 +19,11 @@ velt dev server.velt       # one file
 ## A session
 
 Take a server that counts requests, in a package that depends on
-[`http-server`](/docs/packages/http-server/) ([Building an HTTP server](/docs/book/http-server/#setting-up)
+[`velt/net/http/server`](/docs/packages/http-server/) ([Building an HTTP server](/docs/book/http-server/#setting-up)
 shows how):
 
 ```ts ignore title="src/main.velt"
-import { serve } from "http-server";
+import { serve } from "velt/net/http/server";
 
 const hits = shared(0);
 await serve({ port: 8080 }, (req: Request) => {
@@ -106,7 +106,7 @@ makes a swap safe without any setup.
 
 When a change needs a restart, and when you stop `velt dev` (Ctrl-C, or SIGTERM from a process
 manager), the program gets a stop request first and can finish what is in flight. The
-`http-server` package does this by itself: it stops accepting, finishes the requests in flight
+`velt/net/http/server` package does this by itself: it stops accepting, finishes the requests in flight
 and lets the program exit, while `velt dev` keeps the listening socket for the next version.
 
 A server of your own takes part through [`velt/dev`](/docs/std/dev/): `joinStop()` returns an

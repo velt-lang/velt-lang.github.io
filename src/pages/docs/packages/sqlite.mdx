@@ -1,22 +1,23 @@
 ---
-title: "sqlite"
+title: "velt/db/sqlite"
 description: "Embedded SQLite with a synchronous API close to better-sqlite3, and a read-only SQLite engine written in Velt (sqlite/engine)."
 layout: "docs"
 category: "Packages"
 order: 20
+navTitle: "SQLite"
 ---
 
 import { Callout } from '@/components/mdx';
 
-# sqlite
+# velt/db/sqlite
 
 Embedded SQLite, the real SQLite engine (3.53.2) built with the package and called through
 [`declare c`](/docs/reference/c-interop/) from plain Velt, with an API close to better-sqlite3. The package also holds a SQLite engine written in
 Velt, [`sqlite/engine`](#the-engine-written-in-velt), which reads databases today.
 
 ```ts
-import { open, Database, Statement, Transaction, RunResult, OpenOptions, SqliteError } from "sqlite";
-import { openDatabase } from "sqlite/engine";
+import { open, Database, Statement, Transaction, RunResult, OpenOptions, SqliteError } from "velt/db/sqlite";
+import { openDatabase } from "velt/db/sqlite/engine";
 ```
 
 ## Adding it to a program
@@ -31,13 +32,13 @@ export const pkg: Package = {
   name: "app",
   version: "0.1.0",
   dependencies: {
-    sqlite: { git: "https://github.com/velt-lang/velt", branch: "main", path: "packages/sqlite" },
+    "velt/db/sqlite": { git: "https://github.com/velt-lang/db", branch: "main", path: "packages/sqlite" },
     // Or a local checkout of the repository:
-    // sqlite: { path: "../velt/packages/sqlite" },
+    // "velt/db/sqlite": { path: "../db/packages/sqlite" },
   },
   // The package calls C, so the program allows it: with the repository for a git dependency,
-  // or by name (`allowNative: ["sqlite"]`) for a path one.
-  allowNative: [{ name: "sqlite", git: "https://github.com/velt-lang/velt" }],
+  // or by name (`allowNative: ["velt/db/sqlite"]`) for a path one.
+  allowNative: [{ name: "velt/db/sqlite", git: "https://github.com/velt-lang/db" }],
 };
 ```
 
@@ -62,7 +63,7 @@ foreign keys on by default, and `SQLITE_THREADSAFE=1` with each connection opene
 ## A first database
 
 ```ts title="src/main.velt"
-import { open } from "sqlite";
+import { open } from "velt/db/sqlite";
 
 struct User {
   id: i64;
@@ -168,7 +169,7 @@ Nested calls use savepoints: a failed inner transaction undoes only its own work
 one continues if `fn` catches its error.
 
 ```ts
-import { open, SqliteError } from "sqlite";
+import { open, SqliteError } from "velt/db/sqlite";
 
 const db = open(":memory:");
 db.exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)");
@@ -218,8 +219,8 @@ come in the order SQLite's plan gives them where this engine picks the same plan
 cost model would pick another plan they can come in another order.
 
 ```ts
-import { open } from "sqlite";
-import { openDatabase } from "sqlite/engine";
+import { open } from "velt/db/sqlite";
+import { openDatabase } from "velt/db/sqlite/engine";
 
 struct Post {
   id: i64;

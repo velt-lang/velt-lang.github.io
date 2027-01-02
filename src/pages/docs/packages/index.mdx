@@ -1,6 +1,6 @@
 ---
 title: "Packages"
-description: "The official Velt packages: http-server, web, sqlite, postgres, redis and cloudflare. What they are, why they are not std, and how a program depends on one."
+description: "The official Velt packages: an HTTP server and router, SQLite, PostgreSQL and Redis drivers, and Cloudflare Workers. How a program depends on one."
 layout: "docs"
 category: "Packages"
 order: 5
@@ -9,66 +9,72 @@ navTitle: "Overview"
 
 # Official packages
 
-The Velt repository ships packages next to the standard library: an HTTP server, a reference
-router on it, three database drivers, and what a program needs on Cloudflare Workers. A program
-imports one by its package name once its `package.velt` lists it in `dependencies`.
+Next to the standard library there are official packages: an HTTP server and a router on it, three
+database drivers, and what a program needs on Cloudflare Workers. A package's name is also what a
+program imports.
 
 | Package | What it is |
 |---|---|
-| [http-server](/docs/packages/http-server/) | An HTTP/1.1 and HTTP/2 server written in Velt: `serve` with web-standard `Request` → `Response` handlers, HTTPS, streaming, graceful stops and WebSockets. |
-| [sqlite](/docs/packages/sqlite/) | Embedded SQLite with a synchronous API close to better-sqlite3, and a read-only SQLite engine written in Velt. |
-| [postgres](/docs/packages/postgres/) | A PostgreSQL client close to node-postgres: connections, a pool, transactions, batches, `COPY`. |
-| [redis](/docs/packages/redis/) | A Redis client close to ioredis: commands, pipelines, transactions and pub/sub on one multiplexed connection. |
-| [web](/docs/packages/web/) | A reference router and middleware on `http-server`: routes, sub-apps, CORS, logging, rate and body limits, compression, static files. Its API may change. |
-| [cloudflare](/docs/packages/cloudflare/) | Cloudflare's bindings (R2, D1, KV, the cache, Durable Object stubs), with `host-cloudflare`, which builds a program for Workers. |
+| [`velt/net/http/server`](/docs/packages/http-server/) | An HTTP/1.1 and HTTP/2 server: `serve` with web-standard `Request` → `Response` handlers, HTTPS, streaming, graceful stops and WebSockets. |
+| [`velt/net/http/router`](/docs/packages/web/) | A reference router and middleware on the server: routes, sub-apps, CORS, logging, rate and body limits, compression, static files. Its API may change. |
+| [`velt/db/sqlite`](/docs/packages/sqlite/) | Embedded SQLite with a synchronous API close to better-sqlite3, and a read-only SQLite engine written in Velt. |
+| [`velt/db/postgres`](/docs/packages/postgres/) | A PostgreSQL client close to node-postgres: connections, a pool, transactions, batches, `COPY`. |
+| [`velt/db/redis`](/docs/packages/redis/) | A Redis client close to ioredis: commands, pipelines, transactions and pub/sub on one multiplexed connection. |
+| [`velt/cloudflare`](/docs/packages/cloudflare/) | Cloudflare's bindings (R2, D1, KV, the cache, Durable Object stubs), with `velt/cloudflare/host`, which builds a program for Workers. |
 
-## Why they are not std
+## Using one
 
-The [standard library](/docs/std/) is the core every program can count on: files, processes,
-networking, `fetch` and the web types, encodings, collections, tasks. A server and a database
-driver are libraries, and each of these packages is written on public std APIs only, the ones
-any package can use: `Request`, `Response` and their server API in
-[`velt/net/http`](/docs/std/net/http/), [`velt/net/http/h2`](/docs/std/net/http/h2/),
-[`velt/dev`](/docs/std/dev/) for the graceful stop under `velt dev`, typed rows from
-[`velt/db`](/docs/std/db/), C functions through `declare c` and Rust through
-[`velt/native`](/docs/std/native/) for a driver's native code, and host functions for a
-platform's services. So anyone can write another server, driver or host package the same way. They live in the Velt
-repository's `packages/`.
-
-## Depending on a package
-
-Add the package to `dependencies` in [`package.velt`](/docs/tooling/manifest/): from the Velt
-repository on GitHub as a [git dependency](/docs/tooling/packages/#git-dependencies), or from a
-local checkout as a path dependency. `velt install` fetches it and pins it in `velt.lock.json`:
-
-```ts ignore title="package.velt"
-import type { Package } from "velt/package";
-
-export const pkg: Package = {
-  name: "app",
-  version: "0.1.0",
-  dependencies: {
-    "http-server": { git: "https://github.com/velt-lang/velt", branch: "main", path: "packages/http-server" },
-    // Or a local checkout of the repository:
-    // "http-server": { path: "../velt/packages/http-server" },
-  },
-};
+```sh
+velt add velt/net/http/server
 ```
 
+`velt add` writes the package into `dependencies` of [`package.velt`](/docs/tooling/manifest/) and
+pins it in `velt.lock.json`. Then import it by the same name:
+
 ```ts ignore title="src/main.velt"
-import { serve } from "http-server";
+import { serve } from "velt/net/http/server";
 
 await serve({ port: 8080 }, (req: Request): Response => new Response("hello"));
 ```
 
-`velt new <name> --template api` (and `--template websocket`) writes the `http-server`
-dependency for you, at the release tag of the `velt` that made the project.
+An import of an official package that isn't in `dependencies` is an error that says what to run:
 
-`sqlite` and `postgres` have native code: `sqlite` calls the SQLite C library, which it builds
-from source with the pinned zig, and `postgres` includes a Rust crate. A program's root
-`package.velt` must list such a dependency in `allowNative` (`allowNative: ["sqlite"]`), or the
-install fails and names the line to add. A path dependency builds the native code the first
-time (`postgres`'s with cargo, so it needs a [Rust toolchain](https://rustup.rs)); a git dependency builds it only when you allow that with `VELT_NATIVE_FROM_SOURCE=1`. A
-package published to a registry carries prebuilt libraries, so its users need neither zig nor
-Rust ([packages with native code](/docs/book/native-packages/)). `http-server`, `web`, `redis`
-and `cloudflare` are Velt code only. Each package's page has its exact entry.
+```text
+error: `velt/net/http/server` is a separate package: run `velt add velt/net/http/server`
+```
+
+`velt new <name> --template api` starts a project that has the server already.
+
+A package can also come from its repository, at a tag, a branch or a commit
+([git dependencies](/docs/tooling/packages/#git-dependencies)), or from a directory. The HTTP
+packages and Cloudflare's are in [velt-lang/velt](https://github.com/velt-lang/velt), the
+database drivers in [velt-lang/db](https://github.com/velt-lang/db):
+
+```ts ignore title="package.velt"
+dependencies: {
+  "velt/net/http/server": {
+    git: "https://github.com/velt-lang/velt",
+    tag: "v0.7.0",
+    path: "packages/http-server",
+  },
+  "velt/db/redis": { path: "../db/packages/redis" },
+},
+```
+
+## Native code
+
+`velt/db/sqlite` calls the SQLite C library. A program that uses it says so in `package.velt`:
+
+```ts ignore
+allowNative: ["velt/db/sqlite"],
+```
+
+Without the line, installing fails and prints it. The other packages are written in Velt alone.
+More: [`allowNative`](/docs/tooling/manifest/#allownative).
+
+## Why they are not std
+
+The [standard library](/docs/std/) is the core every program can count on: files, processes,
+networking, `fetch` and the web types, encodings, collections, tasks. A server or a database
+driver is a library, and each of these is written on std's public API only. So anyone can write
+another server, driver or host package the same way.
