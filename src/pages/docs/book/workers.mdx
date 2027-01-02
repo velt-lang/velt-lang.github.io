@@ -50,6 +50,9 @@ async function main(): Promise<void> {
 await main();
 ```
 
+A change that the task makes only under a condition (`const r = rows.find(…); if (r) r.v = 9;`) is a
+warning, as it may never happen.
+
 The other way round too: a change the program makes between the `spawn` and the `await`, to something
 the task reads, is an error, and for a `Map` or a `Set` a warning. The task goes on with the value as it
 was. Make the change before the `spawn`, or share the value.

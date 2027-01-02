@@ -120,9 +120,12 @@ try {
 
 | 0.6 | 0.7 |
 |---|---|
-| `Promise<T, E>`, `Generator<T, E>`, `TaskScope<T, E>` | `Promise<T>`, `Generator<T>`, `TaskScope<T>` |
+| `Promise<T, E>`, `Generator<T, E>`, `TaskScope<E>` | `Promise<T>`, `Generator<T>`, `TaskScope` |
 | `throw "busy"` | `throw new Error("busy")` |
 | `catch (e) { e.status }` | `if (e instanceof HttpError) { e.status }` |
+| a caught `e` given to a parameter of type `HttpError` | test its class first, or write `e as HttpError`, which is checked |
+| `assertThrows(f).status` | it gives an `Error`: test its class |
+| `throws never` in a function type | leave it out |
 | `catch (e) { if (e === "busy") … }` | `catch (e: unknown)`, which gives the thrown value as it is |
 
 The types with an error in them still build in 0.7, with a warning. A program in the Velt
@@ -247,6 +250,21 @@ package the program lists in `allowNative`; a package in a local directory will 
 **`velt/db` is gone.** Each database package reads its own rows; `velt/cloudflare` has a `RowError` of
 its own.
 
+**Less common:**
+
+| 0.6 | 0.7 |
+|---|---|
+| a `struct` with a tuple in a field, or with `[Symbol.dispose]` | make it a `class` |
+| `const [a, b, c] = [1, 2]` | leave out the name that has no value |
+| `((...args) => …) as () => T` | write `() => …`, or a type with a rest parameter |
+| an `async` function typed `Promise<never>` that can end | `Promise<void>` |
+| `re[Symbol.dispose]()` or `using` of a `RegExp` | leave it out |
+| a resource or a lock inside a value that goes to another task | share it: `shared(new Mutex(…))` |
+| one function, called under a lock, that stores the same object in the locked value and outside | store a copy in one of them |
+| `parts.headers`, `parts.bytes` of `velt/net/http`'s `ResponseParts` | may be `null` |
+
+A few rare ones are in the [release notes](https://github.com/velt-lang/velt/releases/tag/v0.7.0).
+
 ## Same program, different result
 
 These build as before and behave differently. Unless it says otherwise, 0.7 does what Node does.
@@ -261,6 +279,9 @@ These build as before and behave differently. Unless it says otherwise, 0.7 does
 | `new TextDecoder("nope")` | an `EncodingError` | a `RangeError`; bytes it can't decode are a `TypeError` |
 | `controller.signal.reason` | a text | a `DOMException` named `AbortError` or `TimeoutError`, and `undefined` before the abort |
 | `new AggregateError("failed")` | takes the message | takes the errors first: `new AggregateError(errors, "failed")` |
+| an error thrown by a `[Symbol.dispose]` that `using` runs | ends the program | goes to the `catch` around the block |
+| `new Response(…)`, `new Headers(…)`, `fetch` with a wrong argument | an `IoError`, nothing, or the end of the program | a `TypeError` or a `RangeError` |
+| `o[k]` of an `any`, with a `k` from outside such as `"constructor"` | ends the program | a `TypeError`. For such keys, use a `Map` or a `Record<string, T>` |
 | `JSON.stringify(new Error("boom"))` | `{"message":"boom"}` | `{}` |
 
 ### Objects
@@ -277,6 +298,9 @@ These build as before and behave differently. Unless it says otherwise, 0.7 does
 | a class that inherits `hi()`, and an interface with a default `hi()` | the interface's runs | the inherited one runs |
 | `{ b: 2, a: 1 }` given to a `{ a: number; b: number }`, or read by `JSON.parse<T>`, then printed or written as JSON | `a` first, as the type writes them | `b` first, as the literal or the text writes them |
 | `const it = map.entries(); map.set(…)` | the loop over `it` misses the new entry | the loop sees it |
+| a class field in the place of a base class's method | the base class calls its own method | it calls the field |
+| the defaults of a constructor's parameters, where the order shows | run before the fields' first values | run after them |
+| `f(1)` through a type `() => T`, where the function has an optional parameter | leaves the 1 out | passes it |
 | `typeof` an enum's value | `"object"` | `"number"` or `"string"` |
 | `switch (typeof x)` for `x` that is `undefined` | takes `case "object"` | takes `case "undefined"` |
 
@@ -295,14 +319,14 @@ These build as before and behave differently. Unless it says otherwise, 0.7 does
 
 | Code | 0.6 | 0.7 |
 |---|---|---|
-| `if (xs[9])`, `xs[9] \|\| d`, `xs[9]?.name` past the end of an array | ends the program | goes on with `undefined`. A plain `xs[9].name` still ends it, which is Velt's own |
+| `if (xs[9])`, `xs[9] \|\| d`, `xs[9]?.name` past the end of an array | ends the program, or takes an object to be there | goes on with `undefined`. A plain `xs[9].name` still ends it, which is Velt's own |
 | `s[9]` past the end of a text | `""` | `undefined`; `s.charAt(9)` is still `""` |
 | `xs.splice(1, undefined)` | removes everything from 1 on | removes nothing |
 | `xs.map((...a) => a.length)` | 2 for each element | 3: the array is passed too |
 | `match[2]` for a group that took no part | `""` | `undefined` |
 | `const [a, b] = v` of an `any` that holds a `Set` | `undefined` twice | the set's first two values |
-| `xs.length as u8` with 300 elements | 44 | 255: a cast of a number stops at the largest value. That is Velt's own, and so are the next three |
-| `const b: u8 = v` of an `any` that holds 300 | 255 | 44: a number out of an `any` is cut to the type |
+| `xs.length as u8` with 300 elements | 44 | 255: a cast of a number stops at the largest value. That is Velt's own, and so are the casts below |
+| `const b: u8 = v` of an `any` that holds 300 | 255 | 44, as a `Uint8Array` stores it |
 | `xs.indexOf(x) as u32` when nothing is found | 4294967295 | 0 |
 | `Math.sqrt(x)` of an `f32` | an `f64` | an `f32`. Write `Math.sqrt(x as number)` for the full precision |
 | `bytes.toString()` of a `u8[]` | `"104,105"` | `"hi"`: the text. `bytes.join()` gives the numbers |
@@ -327,6 +351,8 @@ These build as before and behave differently. Unless it says otherwise, 0.7 does
 | `startTls` | needs `verify: false` and checks nothing | checks the server's certificate. Take `verify: false` out, and give `serverName` |
 | `ws.receive()` after the connection broke | throws an `IoError` | gives `null`, and `for await` ends; `ws.closeCode` says why. A `send` then does nothing |
 | an HTTP server without `tls`, asked in HTTP/2 | answers | answers 400. Add `http2: true` if a proxy in front of it speaks HTTP/2 |
+| a client that leaves a streamed response | ends the handler's other work too | ends the task that writes it, with a `ClientGoneError` |
+| the order in which promises, timers and callbacks run | Velt's own | Node's |
 | a quiet WebSocket on the HTTP server | stays open | gets a ping after 30 seconds, and is closed after 2 minutes without an answer (`webSocketPingInterval`, `webSocketIdleTimeout`) |
 | threads in a container with a CPU limit | one for each core of the machine | one for each core the limit allows |
 | `velt test --filter x` where nothing matches | exit code 0 | exit code 5, or 0 with `--pass-with-no-tests` |

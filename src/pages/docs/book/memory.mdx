@@ -40,7 +40,7 @@ text.
 Arrays, maps, class instances, object literals and closures are **references**, as in
 JavaScript: assigning an object to a second variable, storing it in another object or returning
 it refers to the same object. `.clone()` makes an independent deep copy, like
-`structuredClone`, and `==` compares objects by identity (`deepEqual` compares contents).
+`structuredClone` (an object that the value holds twice is one object in the copy too), and `==` compares objects by identity (`deepEqual` compares contents).
 
 ```ts
 class Box {

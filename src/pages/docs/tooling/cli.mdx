@@ -51,7 +51,8 @@ yourself.
 Every build command works on a single file or on a package:
 
 - **A file**: `velt run hello.velt` builds `./target/velt/hello` (`hello.exe` on Windows),
-  relative to the current directory, and runs it; a file inside a package is built into that
+  relative to the current directory, and runs it (a file of another directory, in no package, goes to
+  `./target/velt/run-<hash>/`); a file inside a package is built into that
   package's `target/velt/`, wherever `velt` runs, so the members of a
   [workspace](/docs/tooling/packages/#workspaces) keep their programs (and [build stamps](#build-cache))
   apart. The file, and the modules it imports, may also
@@ -98,6 +99,8 @@ velt run   [<file.velt>] [--release] [-g] [--target <triple>] [--static] [--cpu 
   [measurements](https://github.com/velt-lang/velt/blob/main/bench/RESULTS.md) split programs run as fast as unsplit ones (within
   ±3 %, one faster). Smaller programs are one unit. `VELT_CODEGEN_UNITS=N`
   asks for N units (at most the core count); `VELT_CODEGEN_UNITS=1` turns splitting off.
+- `-o <out>` writes the program there, and nothing beside it, so the folder can be shipped as it is. The
+  object files stay in the package's `target/velt/objects/`.
 - `--backend llvm` without `--release` gives an unoptimized build with full line information.
 - Nothing is compiled twice ([below](#build-cache)): a build whose inputs did not change since
   the last build of the same output only links (or does nothing), and code compiled once on a
