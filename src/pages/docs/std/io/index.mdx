@@ -51,5 +51,4 @@ named are Node's: `open`, `read`, `write`, `scandir`, `stat`, `lstat`, `readlink
 Windows prints the absolute path).
 
 A package that calls a C library reads its error with
-[`lastOsError`](/docs/std/os/) after a `declare c` call that asks for `errno`; one with a Rust
-crate turns its failures into `IoError`s with [velt/native](/docs/std/native/).
+[`lastOsError`](/docs/std/os/) after a `declare c` call that asks for `errno`.

@@ -102,13 +102,13 @@ A real library hands out objects behind pointers and takes strings. `packages/sq
 SQLite this way; reduced:
 
 ```ts ignore title="src/sqlite3.velt"
-import { CString, OutPtr, Ptr } from "velt/ffi";
+import { CString, Out, Ptr } from "velt/ffi";
 
 export declare c type sqlite3;
 
 export declare c("sqlite3") function sqlite3_open_v2(
   name: CString,
-  db: OutPtr<sqlite3>,
+  db: Out<Ptr<sqlite3> | null>,
   flags: i32,
   vfs: null,
 ): i32;
@@ -121,15 +121,15 @@ export declare c const SQLITE_OPEN_CREATE: i32;
 ```
 
 ```ts ignore title="src/connection.velt"
-import { CString, OutPtr, Ptr, readCString } from "velt/ffi";
+import { CString, NativeHandle, Out, Ptr, readCString } from "velt/ffi";
 import { sqlite3, sqlite3_close_v2, sqlite3_errmsg, sqlite3_open_v2, SQLITE_OK,
   SQLITE_OPEN_CREATE, SQLITE_OPEN_READWRITE } from "./sqlite3";
 
 export class Connection {
-  private db: Ptr<sqlite3>;
+  #db: NativeHandle<sqlite3>;
 
   constructor(path: string) {
-    const out = new OutPtr<sqlite3>();
+    const out = new Out<Ptr<sqlite3> | null>(null);
     // SAFETY: the name is NUL-terminated, and `out` is written before the call returns.
     const rc = unsafe {
       sqlite3_open_v2(new CString(path), out, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, null)
@@ -138,18 +138,18 @@ export class Connection {
     if (db === null) {
       throw new Error("out of memory opening the database");
     }
-    this.db = db;
-    if (rc != SQLITE_OK) {
+    this.#db = new NativeHandle<sqlite3>(db, (p) => {
+      // SAFETY: `p` came from sqlite3_open_v2, and the handle runs this once.
+      unsafe { sqlite3_close_v2(p); }
+    });
+    if (rc !== SQLITE_OK) {
       // SAFETY: SQLite's message is NUL-terminated and valid until the next call on `db`.
       throw new Error(unsafe { readCString(sqlite3_errmsg(db)) });
     }
   }
 
-  [Symbol.dispose]() {
-    // SAFETY: `db` is open, and nothing uses it after this.
-    unsafe {
-      sqlite3_close_v2(this.db);
-    }
+  close() {
+    this.#db.dispose();
   }
 }
 ```
@@ -157,18 +157,31 @@ export class Connection {
 - `declare c type sqlite3;` is a C type that exists only behind pointers: `Ptr<sqlite3>` is a
   database handle and can't be mistaken for any other pointer.
 - `CString` passes a NUL-terminated copy of a string; `StrBytes` passes a string's own bytes with
-  a length, without a copy. `OutPtr<T>` and `Out<T>` take what C writes through a pointer
-  parameter. `readCString`, `readUtf8` and `readBytes` copy C memory into Velt values, and are
+  a length, without a copy. `Out<T>` takes what C writes through a pointer parameter. `readCString`, `readUtf8` and `readBytes` copy C memory into Velt values, and are
   unsafe.
 - `declare c const` reads a constant (a `#define`, an enumerator) from the headers, for each
   target.
-- Keep handles in a class that releases them in `[Symbol.dispose]()`, so `using` and the end of
-  the object's life close them. `Ptr`, `OutPtr`, `declare c type`s and unsafe functions are raw
-  API: a program can't import them, so the class is all it sees.
+- A `NativeHandle` owns the object and passes wherever C takes the pointer. It frees the object
+  once, after the last call that uses it, and a call on a closed one throws `HandleClosed`.
+- `Ptr`, `NativeHandle`, `declare c type`s and unsafe functions are raw API: a program can't import
+  them, so the class is all it sees.
 - In a dependency that declares C functions, a class with a `private` field has no JSON form:
   `JSON.stringify` and `JSON.parse<T>` of it are compile errors, so JSON can never carry or forge
   a handle. A program's own `declare c` changes nothing: its classes' private fields are written
   by `JSON.stringify`, as Node writes them.
+
+## Calls that block, and calls back
+
+Two more things most libraries need, each with an example in the reference:
+
+- A C function that takes long is declared `async`: it runs on the library's own threads, and the
+  call is a promise. One that finishes its work later, on threads of its own, takes a
+  `Completion<R>` ([Async calls](/docs/reference/c-interop/#async-calls)).
+- A C function that takes a function pointer gets a Velt function, or a closure in a
+  `NativeCallback` ([Functions C calls](/docs/reference/c-interop/#functions-c-calls)).
+
+Memory that C keeps after a call comes from a
+[`PinnedBuffer`](/docs/std/ffi/#buffers-c-keeps).
 
 ## C libraries
 
@@ -199,7 +212,7 @@ native: {
   unchecked. `allowNative`'s refusal and `velt check` say so. A library lists `headers` or says
   `unchecked`, not both.
 - `sources` and `defines`: the library is compiled from the package's C files
-  ([below](#bundling-c-sources)).
+  ([below](#bundling-c-sources)). `crate`: it is a [Rust crate](#rust-crates).
 
 Every build (debug, release and `velt dev`) links the libraries the program's declarations name,
 and nothing else.
@@ -292,34 +305,43 @@ naming it. A package that also runs there gives its WebAssembly build another fi
 [conditional import](/docs/reference/modules/).
 
 <Callout kind="warn" title="Not supported yet">
-Variadic C functions, callbacks from C into Velt, buffers C keeps after the call, `async` C
-calls, C structs passed by value, C++ and Zig sources. The reference lists [what crosses
-today](/docs/reference/c-interop/#what-crosses).
+C++ and Zig sources. The reference lists [what
+crosses](/docs/reference/c-interop/#what-crosses).
 </Callout>
 
 ## Rust crates
 
-`declare c` is how a package calls native code. A package can still include a Rust crate
-instead, when the library it needs only exists as a crate: `velt/db/postgres` does (tokio-postgres
-underneath), and its source in the Velt repository's `packages/postgres` is the complete example.
-Prefer `declare c` for anything with a C API: it needs no Rust toolchain while you work, every
-call is checked against the C headers, and `velt check` shows each unsafe call.
+A library written in Rust is called like a C library: its `#[no_mangle] pub extern "C"` functions are
+declared with `declare c`. The crate lives under `native/`, with its `Cargo.toml` and `Cargo.lock`:
 
-The short version, for when a crate is the right tool:
+```ts ignore title="package.velt"
+native: { c: { md: { crate: "native/md" } } },
+```
 
-- **Layout**: the crate lives in `native/` (`Cargo.toml` with `crate-type = ["cdylib",
-  "staticlib"]`, library name `velt_native_<package>`, built on the `velt_native` crate, which
-  isn't on crates.io yet: depend on it by git), and the manifest's
-  [`native`](/docs/tooling/manifest/#native) field lists the `targets` it is published for.
-- **The Velt side** declares each exported function with `declare function` and exactly the
-  signature the crate exports; `velt` checks every declaration against the library at compile
-  time. [`velt/native`](/docs/std/native/) turns a failed result into an `IoError`
-  (`unwrapIo`, `checkIo`, `errorCodeName`).
-- **Trust**: programs list the package in [`allowNative`](/docs/tooling/manifest/#allownative)
-  like any package with native code, and `velt check` lists it as `a Rust crate`.
-- **Building and publishing**: a path dependency builds the crate with cargo when needed; `velt
-  native build [--target <triple>]` builds a target's library, and `velt publish` needs the
-  crate's `Cargo.lock` and a library for every target in `native.targets` (collect the ones you
-  built elsewhere with `velt publish --native-artifacts <dir>`). Users never need Rust: they get
-  the prebuilt library. A git dependency builds the crate only with `VELT_NATIVE_FROM_SOURCE=1`,
-  since that runs its build scripts.
+```rust title="native/md/src/lib.rs"
+#[no_mangle]
+pub extern "C" fn md_words(text: *const u8, len: usize) -> usize {
+    let bytes = unsafe { std::slice::from_raw_parts(text, len) };
+    String::from_utf8_lossy(bytes).split_whitespace().count()
+}
+```
+
+```ts ignore title="src/lib.velt"
+import { StrBytes, byteLength } from "velt/ffi";
+
+declare c("md") function md_words(text: StrBytes, len: usize): usize;
+
+export function words(text: string): usize {
+  // SAFETY: the crate reads `len` bytes of `text`, during the call only.
+  return unsafe { md_words(text, byteLength(text)) };
+}
+```
+
+- `velt` writes a C header from the crate and checks the declarations against it, so the package needs
+  no `headers`. `pub const`s and `#[repr(C)]` structs can be declared too.
+- Building it needs a Rust toolchain. `velt native build` builds Linux libraries on Linux and macOS,
+  and the macOS and Windows ones each on a machine of their own; collect them with
+  `velt publish --native-artifacts <dir>`.
+- Those who install the package get the prebuilt library and need no Rust.
+
+`examples/apps/markdown` in the Velt repository wraps a crate from crates.io this way.

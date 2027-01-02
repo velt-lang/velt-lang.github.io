@@ -255,10 +255,10 @@ An argument may change the inside of a class instance or an array another argume
 it is evaluated, before the call starts (`this.set(this.src.get(1))` with `get` changing
 `this.src`): JavaScript's callee sees that change too. The change must be to a place inside the
 passed value (`show(b, (b.items[0] = 8))` is allowed), or set the length of an array a field
-holds (`g(h.vs, (h.vs.length = 0))`: `g` sees the shorter array). A system function's buffer is
+holds (`g(h.vs, (h.vs.length = 0))`: `g` sees the shorter array). A C function's array is
 not passed so: it is a view of the array's bytes, which a later argument may not change at all
 (`pread(fd, h.b.subarray(0, 8), (h.b.length = 0) as i64)` is an error,
-[System functions](/docs/reference/system-functions/#views)). A change through the passed value
+[What crosses](/docs/reference/c-interop/#what-crosses)). A change through the passed value
 itself is still an error: an argument that hands `xs` or `b` to a modifying call
 (`xs.push(popIt(xs))`, or `show(b, setFirst(b))` where `setFirst` only sets `b.items[0]`), and
 so is replacing it or a place on its way (`f(x.arr, (x.arr = []))`). Changing an object of an

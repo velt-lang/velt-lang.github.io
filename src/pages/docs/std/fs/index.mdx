@@ -137,10 +137,8 @@ try {
 ## File descriptors
 
 Node's file-descriptor API, for reading and writing at positions in a file (a database page, an
-index), written in Velt over [system functions](/docs/reference/system-functions/): each call is
-one call of the C library, with no runtime in between. A program that does not use it does not
-compile it. It is available on macOS and Linux; on Windows and WebAssembly a call of one of these
-functions is a compile error at that call, naming the system function the target lacks.
+index): each call is one call of the C library. It works on macOS and Linux; on Windows and
+WebAssembly these functions throw an `IoError` with the code `ENOSYS`.
 
 ```ts
 import { openSync, readSync, writeSync, fsyncSync, fstatSync, closeSync, unlinkSync } from "velt/fs";

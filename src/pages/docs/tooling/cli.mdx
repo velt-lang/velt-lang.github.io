@@ -261,7 +261,7 @@ It exits with 0 when there are no errors (warnings are allowed) and with 1 when 
   declare (the error may have cut the declaration short) reports nothing, and neither do its
   uses.
 - `--target <triple>` checks for that target (default: this machine): the variants of
-  [conditional imports](/docs/reference/modules/#conditional-imports) it selects, and the system functions it has.
+  [conditional imports](/docs/reference/modules/#conditional-imports) it selects.
   In a package, the variants the target doesn't select are not checked as modules of the
   package; every variant is still compared with the others for the same API. A triple velt
   doesn't build for (x86_64 and aarch64 on Windows, macOS and Linux; `wasm32-wasip1`,
@@ -281,7 +281,7 @@ It exits with 0 when there are no errors (warnings are allowed) and with 1 when 
 - When the check passes in a program that allows packages with
   [native code](/docs/book/native-packages/) (`allowNative`), it ends with what the program
   allows: each package's C libraries (and the system library each links on this target, or the
-  sources it is built from), whether its C headers were checked, whether it has a Rust crate,
+  sources or crate it is built from), whether its C headers were checked,
   and each piece of its unsafe code by file and line. That is what an audit reads. A check with
   errors, lint errors included, doesn't print it.
 
@@ -324,7 +324,7 @@ printed in file order.
 - **Kept results.** A test file whose program didn't change since all its tests passed, and
   that reaches nothing outside itself, isn't run again: the runner prints its last report,
   marked `(cached)`. "Outside" is the file system, network, clock or time zone, environment,
-  child processes, random numbers, standard input, system functions and native code. A file
+  child processes, random numbers, standard input and native code. A file
   that reaches outside runs every time and says what it reaches. A change to anything the test
   file imports, to std or to the compiler runs it again, and a file with a failed test always
   runs. `--no-cache` runs every file, keeping and using no results; `VELT_BUILD_STAMP=off` does
@@ -589,9 +589,9 @@ For a package with [native code](/docs/book/native-packages/):
 
 - `velt native build` builds the package's native library for a target (default: this machine)
   into the bundle `velt publish` uploads: the C `sources` of its `native.c` libraries, with the
-  pinned zig, for any target from any machine and reproducibly; or its Rust crate, which needs a
-  Rust toolchain. On first use it downloads zig, or takes `VELT_ZIG`. Run it on each machine
-  for a crate, and pass the results to `velt publish --native-artifacts <dir>`.
+  pinned zig, for any target from any machine and reproducibly; and its Rust crates, which need a
+  Rust toolchain. On first use it downloads zig, or takes `VELT_ZIG`. A crate's macOS and Windows
+  libraries are built on a machine of their own: pass the results to `velt publish --native-artifacts <dir>`.
 - `velt native headers` checks the package's `declare c` functions against their C headers on
   every target, and writes the record to `c-headers.json`, which a package used as a git
   dependency commits. `velt publish` runs it first for a package with `native.c`. It writes no

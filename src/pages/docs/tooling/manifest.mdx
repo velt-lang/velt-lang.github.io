@@ -231,7 +231,7 @@ native: {
 ```
 
 The package has native code: C libraries its Velt code calls with
-[`declare c`](/docs/reference/c-interop/), or a Rust crate whose functions it declares
+[`declare c`](/docs/reference/c-interop/), whether they are written in C or Rust
 ([Packages with native code](/docs/book/native-packages/)). A program that depends on it lists
 it in [`allowNative`](#allownative).
 
@@ -254,18 +254,22 @@ it in [`allowNative`](#allownative).
     unchecked; `allowNative`'s refusal and `velt check` say so. Every library the package declares
     functions of lists `headers` or says `unchecked`, not both.
   - `sources`: the library's `.c` files under `native/` (`"native/sqlite3.c"`), which
-    `velt native build` compiles for each target with the pinned zig. A library has `sources` or
-    `system`, not both. A package with `sources` ships all of `native/`.
+    `velt native build` compiles for each target with the pinned zig. A package with `sources` ships
+    all of `native/`.
+  - `crate`: the directory of a Rust crate under `native/` (`"native/md"`), with its `Cargo.toml` and
+    `Cargo.lock`. Without `headers`, its declarations are checked against a header written from the
+    crate. A library has one of `system`, `sources` and `crate`.
   - `defines`: what its `sources` and headers are compiled with: `{ SQLITE_THREADSAFE: "1" }` is
     `-DSQLITE_THREADSAFE=1`.
+  - `includes`: directories under `native/` in which its C files find `#include <…>`.
+  - `platforms`: more `sources`, `defines`, `includes`, and system libraries to link (`links`), by build
+    condition: `{ darwin: { sources: ["native/cocoa.m"], links: ["framework:Cocoa"] } }`.
+  - `threads`: the most threads its [async calls](/docs/reference/c-interop/#async-calls) run on
+    (default: as many as the machine has cores).
 - `targets`: the targets `velt publish` builds or takes a prebuilt library for, of the C
-  `sources` or of a Rust crate (it fails if one is missing): `x86_64-unknown-linux-gnu`,
+  `sources` and Rust crates (it fails if one is missing): `x86_64-unknown-linux-gnu`,
   `aarch64-unknown-linux-gnu`, `x86_64-apple-darwin`, `aarch64-apple-darwin`,
   `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`.
-- `path`: a Rust crate's directory, a directory name in the package root (default `"native"`). A
-  package with `targets` and no `c` sources has a Rust crate there (a `cdylib` + `staticlib` built
-  on the `velt_native` crate).
-- `wasm`: must be `false` (the default); native libraries are not supported on WebAssembly.
 
 ## `allowNative`
 

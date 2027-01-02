@@ -109,7 +109,6 @@ export const CATEGORIES: Category[] = [
             ['package', 'The type of the package manifest, package.velt.'],
             ['dev', 'The graceful stop and hot swaps under velt dev.'],
             ['generate', 'What source generators are written with.'],
-            ['native', 'The Velt side of packages with native code.'],
             ['ffi', 'Pointers, C strings and buffers for declare c code.'],
             ['host', 'HostRef: JS values for host functions on JavaScript hosts.'],
             ['host/worker', 'The requests of a JavaScript platform, for server packages.'],

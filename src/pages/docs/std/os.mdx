@@ -13,11 +13,10 @@ order: 250
 - `platform()`: `"darwin" | "linux" | "win32"`. `arch()`: `"arm64" | "x64"`.
 - `availableParallelism()`, `tmpdir()` (no trailing separator), `hostname()` (`""` if unknown),
   `eol()`.
-- `lastOsError(): i32`: the `errno` (`GetLastError()` on Windows) the last failed
-  [system function](/docs/reference/system-functions/) call on this thread left. Read it right
-  after the call. After a [`declare c`](/docs/reference/c-interop/) call it reads the C
-  library's `errno` only when the declaration asks for it with `{ errno: true }`; on Windows it
-  doesn't report a C library's error yet.
+- `lastOsError(): i32`: the `errno` that the last call of a C function declared with
+  [`{ errno: true }`](/docs/reference/c-interop/#declare-c-functions) left on this thread. Read it
+  right after the call. On Windows it is the C library's `errno` for the library `c`, and
+  `GetLastError()` for another.
 
 ```ts
 import { platform, arch, availableParallelism, tmpdir, eol } from "velt/os";

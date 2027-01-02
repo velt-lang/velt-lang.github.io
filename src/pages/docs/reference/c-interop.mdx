@@ -47,17 +47,19 @@ declare c("c", { errno: true }) function close(fd: i32): i32;
   is enough to call the C library alone. Without `native.c`, its first declaration is an error.
 - A declaration is allowed only in a file of a package, not in a lone file, and only in a package
   the program allows ([below](#where-unsafe-code-may-be)).
-- `name$suffix` declares the same C function under another Velt name, with the same signature.
-  One C function has one signature in a program.
+- `name$suffix` declares the same C function under another Velt name. Two declarations of one
+  function may use different Velt types when C sees the same ones: `memcpy(dst: u8[], …)` and
+  `memcpy$addr(dst: usize, …)`.
 - Calling one needs an `unsafe` block or function ([below](#unsafe)).
 - `{ errno: true }` saves the C library's `errno` after each call, for
   [`lastOsError()`](/docs/std/os/) (velt/os) to read right after it. Without it, a call leaves what
-  `lastOsError()` reads alone. On Windows, `lastOsError()` after a `declare c` call does not
-  report the C library's error yet: it reads `GetLastError()`, which the C library doesn't set.
+  `lastOsError()` reads alone. On Windows it is the C library's `errno` for the library `c`, and
+  `GetLastError()` for any other.
 - `export declare c function` exports the declaration. It is raw API: only other allowed native
   packages can import it.
-- Parameters are plain: type parameters, rest and optional parameters and `async` are errors that
-  name the parameter.
+- Parameters are plain: type parameters and optional parameters are errors, and so is a rest
+  parameter other than [`...args: CVarArgs`](#variadic-functions). An `async` one is an
+  [async call](#async-calls).
 - On WebAssembly targets there are no C libraries, so a call of a C function (or a read of a C
   constant) is an error naming it.
 
@@ -75,13 +77,18 @@ declare c("c", { errno: true }) function close(fd: i32): i32;
 | `readonly u8[]`, … | `const T *` or `T *` | the same; C only reads it |
 | `StrBytes` | `const char *` | the string's UTF-8 bytes, no NUL, no copy |
 | `CString` | `const char *` | NUL-terminated bytes made once |
-| `Out<T>` | `T *` (a number or `bool`) | C writes its `value` |
-| `OutPtr<T>` | `T **` or `const T **` | C writes the pointer |
-| `Ptr<void>` | a function pointer | the address |
+| `Out<T>` | `T *` (a number, `bool` or C struct) | C writes its `value` |
+| `Out<Ptr<T> \| null>` | `T **` | C writes the pointer |
+| a `declare c struct` | the struct by value | copied |
+| `Ref<S>` | `const S *` | the address of a copy of the struct, for the call |
+| `S[]`, `readonly S[]` of a C struct | `S *`, `const S *` | the address of the first element, borrowed for the call |
+| `CFunction<F>` | a function pointer | the function ([below](#functions-c-calls)) |
+| a `NativeHandle<T>`, for a `Ptr<T>` | `T *` | the object, kept open for the call |
+| `Lease<T>`, `ReadonlyLease<T>` | `T *`, `const T *` | a [pinned buffer](/docs/std/ffi/#buffers-c-keeps)'s memory |
 
 - An array of numbers is read at the call, after every argument: a written array (not
-  `readonly`) counts as modified, and a `u8[]` parameter also takes a typed array, a `DataView` or
-  a `subarray`. An empty array reaches C as a non-null address that must not be read.
+  `readonly`) counts as modified, and a `u8[]` parameter also takes a typed array or a
+  `DataView`. `xs.subarray(begin, end)` of any number array passes the address of element `begin`. An empty array reaches C as a non-null address that must not be read.
 - `long` and `unsigned long` follow the target: 64 bits on Linux and macOS, 32 on Windows. The
   header check holds a declaration to the target's width.
 - A C enum crosses as the integer type of its width: its fixed type, or its widest constant. A
@@ -90,6 +97,155 @@ declare c("c", { errno: true }) function close(fd: i32): i32;
   no C header says a pointer can't be `NULL`. Declare `Ptr<T> | null` where it can.
 - A parameter typed `string` is an error that points at `StrBytes` and `CString`. The types are in
   [`velt/ffi`](/docs/std/ffi/).
+
+### Variadic functions
+
+A declaration may end in `...args: CVarArgs`, C's `...`:
+
+```ts ignore
+import { CString, CVarArgs } from "velt/ffi";
+
+declare c("c") function snprintf(out: u8[], size: usize, format: CString, ...args: CVarArgs): i32;
+
+export function fiveDigits(n: i32): string {
+  const out: u8[] = Buffer.alloc(32);
+  // SAFETY: the format takes one int, and snprintf writes at most 32 bytes.
+  const len = unsafe { snprintf(out, 32, new CString("%05d"), n) };
+  return new TextDecoder().decode(out.subarray(0, len)); // "00042" for 42
+}
+```
+
+The further arguments are integers, `f32`, `f64`, `bool` and pointers, promoted as C does it. A
+number literal there says its C type (`0 as i32`). A `va_list` function (`vprintf`) can't be
+declared.
+
+## C variables
+
+```ts ignore
+declare c("demo") let demo_verbosity: i32;
+declare c("demo") const demo_version: u32;
+
+// SAFETY: no other thread uses demo_verbosity.
+unsafe { demo_verbosity += 1; }
+```
+
+`declare c("<library>") let` names a variable the library defines, read and written in place;
+`const` is only read. Each use needs `unsafe`. The type is an integer, `f32`, `f64`, `bool` or a
+pointer. A thread-local variable such as `errno` can't be declared:
+[`velt/ffi`](/docs/std/ffi/#errno) has `errno()` and `setErrno()`. Without a library name,
+`declare c const` is a [constant from a header](#declare-c-const).
+
+## Functions C calls
+
+C often takes a function pointer. A `CFunction<F>` parameter takes a top-level function, or an arrow
+that captures nothing:
+
+```ts ignore
+import { CFunction, Ptr } from "velt/ffi";
+
+type Compare = (a: Ptr<void>, b: Ptr<void>) => i32;
+declare c("c") function qsort(base: i32[], n: usize, size: usize, compare: CFunction<Compare>): void;
+
+function descending(a: Ptr<void>, b: Ptr<void>): i32 {
+  // SAFETY: qsort passes pointers to two elements of the array, which are i32.
+  const x = unsafe { Ptr.read<i32>(Ptr.cast<i32>(a), 0) };
+  // SAFETY: as above.
+  const y = unsafe { Ptr.read<i32>(Ptr.cast<i32>(b), 0) };
+  return y > x ? 1 : y < x ? -1 : 0;
+}
+
+export function sortDown(xs: i32[]) {
+  // SAFETY: `xs` has that many elements of 4 bytes.
+  unsafe { qsort(xs, xs.length as usize, 4, descending); } // [3, 9, 1] is [9, 3, 1] after it
+}
+```
+
+A closure that captures needs a C function with a user pointer, and a `NativeCallback`:
+
+```ts ignore
+import { CFunction, CallbackContext, NativeCallback } from "velt/ffi";
+
+type Each = (i: i32, context: CallbackContext) => void;
+declare c("demo") function demo_each(n: i32, f: CFunction<Each>, context: CallbackContext): void;
+
+export function forEach(n: i32, f: (i: i32) => void): void {
+  using callback = new NativeCallback<Each>(f);
+  // SAFETY: demo_each calls back during the call only.
+  unsafe { demo_each(n, callback.fn, callback.context); }
+}
+```
+
+- `F` is a function type of things that cross by value: numbers, `bool`, pointers, other
+  `CFunction`s, and `void` as the result. A `const char *` C passes is a `CStr`: the Velt function
+  gets a `string` there. A `NativeCallback`'s `F` has one `CallbackContext` parameter, which the
+  closure doesn't see.
+- **Captures.** A `NativeCallback`'s closure gets its own copy of what it captured, as one given to
+  `spawn`. To bring something back, capture a `shared` value such as an `Atomic` or a `Mutex`.
+- **Threads.** C may call a `CFunction` on any thread, so it uses no module state. A
+  `NativeCallback` called from a thread C started is queued and runs on the program's own threads;
+  its function must return `void`. With `{ thread: "any" }` it runs on C's thread at once.
+- **Errors.** An error that leaves the function is printed as uncaught and ends the program. Nothing
+  unwinds into C.
+- Dispose of the callback once C no longer calls it. A later call stops the program, with the place
+  the callback was made.
+
+C can also call a Velt function by name, when it is marked with
+[`export`](/docs/std/ffi/#functions-c-calls-by-name).
+
+## Async calls
+
+A C function that blocks would hold up one of the program's threads. Declared `async`, it runs on a
+thread of its library's own pool, and the call is a promise:
+
+```ts ignore
+declare c("demo") async function demo_slow_square(n: i32): i32;
+
+export async function square(n: i32): Promise<i32> {
+  // SAFETY: demo_slow_square uses nothing but its argument.
+  return await unsafe { demo_slow_square(n) };
+}
+```
+
+- The pool has as many threads as the machine has cores. The library's `threads` in
+  [`native.c`](/docs/tooling/manifest/#native) sets another number, and the environment variable
+  `VELT_NATIVE_THREADS_<LIB>` overrides it.
+- An async call takes numbers, `bool`, pointers, handles, C structs, a `CString` and leases, not
+  arrays, `StrBytes` or `Out`: those are only lent for the time of a plain call.
+- A call nobody waits for any more still runs to its end.
+
+A C function that only starts work, and finishes it on threads of its own, takes a `Completion<R>`
+instead and returns at once:
+
+```ts ignore
+import { CString, Completion } from "velt/ffi";
+
+declare c("demo") async function demo_hello(name: CString, done: Completion<string>): void;
+
+export async function hello(name: string): Promise<string> {
+  // SAFETY: demo_hello reads the name before it completes.
+  return await unsafe { demo_hello(new CString(name)) }; // "hello ann" for "ann"
+}
+```
+
+```c title="native/demo.c"
+#include <velt.h>
+
+void demo_hello(const char *name, VeltCompletion *done) {
+  if (!*name) {
+    velt_fail(done, "EINVAL", (const uint8_t *)"no name", 7); /* the promise rejects */
+    return;
+  }
+  size_t cap = strlen(name) + 7;
+  char *data = velt_alloc(done, cap, 1);
+  int len = snprintf(data, cap, "hello %s", name);
+  VeltBytes text = { (uint8_t *)data, len, cap };
+  velt_complete(done, &text);                                 /* now or later, from any thread */
+}
+```
+
+`velt.h` comes with the toolchain. `R` is a number, `bool`, pointer or C struct, `void`, or a
+`string` or `u8[]` in a block from `velt_alloc`. C completes each call exactly once;
+`velt_cancelled(done)` says that nobody waits any more. A failed call rejects with an `IoError`.
 
 ## `declare c type`
 
@@ -146,7 +302,7 @@ const wider = { ...r, size: { ...r.size, width: 6 } } as CGRect;
 A C struct as a Velt value, laid out as C lays it out.
 
 - **Fields** are listed in C's order. Each is an integer (`i8` … `u64`, `isize`, `usize`), `f32`,
-  `f64`, `bool` or another C struct. A C enum field is its integer type (`i32`), not a Velt enum
+  `f64`, `bool`, a pointer (`Ptr<T>`, `Ptr<T> | null`), a `CFunction` or another C struct. A C enum field is its integer type (`i32`), not a Velt enum
   (which is an `i64`); a `declare c type` exists only behind a pointer.
 - **What it can't have:** methods, a constructor, type parameters, defaults, optional, private
   or static fields, and `implements`. It can't be empty, and it can't hold itself by value.
@@ -159,7 +315,18 @@ A C struct as a Velt value, laid out as C lays it out.
   `NaN` as unequal and `-0` as `0`; `Object.is` treats `NaN` as itself and `-0` as not `0`;
   `Map` and `Set` keys and `includes` treat every `NaN` as equal and `-0` as `0`. An `any` holding
   a C struct compares the same way.
-- `Ptr<S>` is a C pointer to one.
+- **At a call.** A parameter of the struct's type passes it by value, `Ref<S>` passes its address to
+  a `const S *`, and `Out<S>` takes what C writes. `Ptr<S>` is a C pointer to one, and
+  `Ptr.read<S>(p, i)` and `Ptr.write<S>(p, i, s)` (unsafe) copy the element `i` from and to C's
+  memory:
+
+  ```ts ignore
+  export declare c struct demo_point { x: f64; y: f64; }
+  declare c("demo") function demo_mid(a: demo_point, b: Ref<demo_point>): demo_point;
+
+  // SAFETY: demo_mid only reads its arguments.
+  const mid = unsafe { demo_mid({ x: 0, y: 0 }, { x: 4, y: 2 }) }; // demo_point { x: 2, y: 1 }
+  ```
 - A package's users can import its C structs: unlike `declare c type`, they aren't raw API.
 
 ## `unsafe`
@@ -181,7 +348,7 @@ export function home(): string | null {
 Calling an unsafe function or method needs an unsafe context: an `unsafe { … }` block, an
 `unsafe { … }` expression (one expression, and its value), or the body of an unsafe function.
 `declare c` functions, [`velt/ffi`](/docs/std/ffi/)'s `readBytes`, `readUtf8` and `readCString`,
-and `Ptr.at` are unsafe. Calling one anywhere else is an error:
+and the members of `Ptr` that make, read or write a pointer are unsafe. Calling one anywhere else is an error:
 
 ```text
 error: calling unsafe function `raw` needs an `unsafe` block or function
@@ -241,14 +408,13 @@ error: unsafe function `raw` needs a native package
 error: `unsafe` code needs a native package
 ```
 
-- **The raw API stays there too.** `Ptr`, `OutPtr`, `readBytes`, `readUtf8` and `readCString`
-  from velt/ffi, a package's `declare c type`s, its exported `declare c` functions and its unsafe
+- **The raw API stays there too.** `Ptr`, `readBytes`, `CFunction`, `NativeCallback` and the other
+  [raw names of velt/ffi](/docs/std/ffi/), a package's `declare c type`s, its exported `declare c` functions and its unsafe
   functions can be imported only by allowed native packages: by name, re-exported, or as a
   namespace import's member (`ffi.Ptr`). Other code uses a binding's safe API. `CString`, `Out`,
   `StrBytes`, `byteLength` and C structs can be imported anywhere.
 - A safe function can still return a `Ptr`; code that receives one can't read or write through
-  it without `unsafe`. A `Ptr`'s address can't be written through `any`, and the fields of an
-  `OutPtr` or a `CString` are no members through `any`.
+  it without `unsafe`.
 - An npm package isn't part of the package around it: a file under a `node_modules`, or under a
   directory below a package's root with its own `package.json` or `package.velt`, has no
   package's trust.
@@ -286,15 +452,10 @@ program's own package, a path dependency, a workspace member). A library in `nat
   ([publishing](/docs/book/native-packages/#checking-against-c-headers)).
 
 <Callout kind="warn" title="Not supported yet">
-Variadic functions (`printf`), callbacks into Velt, pointers C keeps after the call, `async` C
-calls, string constants, headers per build condition (macOS frameworks), and in C structs:
-arrays, pointer fields, passing or returning a struct by value, `Out<S>`, and the header check
-of structs. Each is an error that says so.
+String constants, `va_list` functions, arrays in C structs, C structs by value in callbacks, and
+headers per build condition (macOS frameworks). Each is an error that says so.
 </Callout>
 
 `velt check --ts-compat` reports `unsafe` under the rule `unsafe`, `declare c` functions under
 `declare-fn`, and `declare c const` and `declare c struct` as Velt-only
 ([code shared with TypeScript](/docs/tooling/cli/#code-shared-with-typescript---ts-compat)).
-`declare system function` ([System functions](/docs/reference/system-functions/)) is separate: it
-binds C library functions from the compiler's table of safe ones, in any module, with no
-`unsafe`.

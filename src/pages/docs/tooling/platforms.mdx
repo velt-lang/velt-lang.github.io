@@ -18,7 +18,7 @@ order: 100
 | macOS arm64 (Apple silicon) | Verified: the full test suite (release through LLVM and, separately, through Cranelift), `velt doctor`, packaging and installation into a fresh prefix. Tested on macOS 26. |
 | macOS x86_64 | Verified under Rosetta 2: every end-to-end test cross-built by the arm64 `velt` and run as x86_64. Not yet run on an Intel Mac. |
 | Linux musl (Alpine) | As a host, not an official target, but works: `velt doctor`, every end-to-end test and the HTTP example pass on Alpine 3.21 (aarch64). `velt dev`'s JIT host is unavailable there (use `velt dev --exe`). As a build target, every toolchain builds fully static executables with `--target <arch>-unknown-linux-musl` after `velt target add` ([Cross-compiling](#cross-compiling)). |
-| WebAssembly | `wasm32-wasip1` and `wasm32-unknown-unknown`, single-threaded, without sockets, system functions or native packages; on JavaScript hosts `fetch` goes through the host's, and `velt build --host` builds for Cloudflare Workers. Built from a source checkout ([WebAssembly](/docs/tooling/webassembly/)). |
+| WebAssembly | `wasm32-wasip1` and `wasm32-unknown-unknown`, single-threaded, without sockets or native packages; on JavaScript hosts `fetch` goes through the host's, and `velt build --host` builds for Cloudflare Workers. Built from a source checkout ([WebAssembly](/docs/tooling/webassembly/)). |
 
 x86_64 programs are built for x86-64-v2 CPUs (about 2009 and later) unless `--cpu` says
 otherwise; `--cpu baseline` builds for older ones ([CPU](#cpu)).

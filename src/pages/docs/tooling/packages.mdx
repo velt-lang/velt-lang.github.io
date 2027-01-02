@@ -467,8 +467,7 @@ owner and yank endpoints are listed in [the contract](https://github.com/velt-la
 ## Packages with native code
 
 A package can call a C library through [`declare c`](/docs/reference/c-interop/) (database
-engines, codecs, system libraries), or include a Rust crate whose functions its Velt code
-declares. Such code runs with no safety net, so a program uses a package with native code only if
+engines, codecs, system libraries), written in C or Rust. Such code runs with no safety net, so a program uses a package with native code only if
 its root `package.velt` lists it in [`allowNative`](/docs/tooling/manifest/#allownative):
 
 ```ts ignore
@@ -505,16 +504,14 @@ Install Rust (https://rustup.rs) to build it from source, or ask the package aut
 
 When `velt check` passes in a program that allows packages with native code, it ends with a list
 of them: each package's C libraries (the system library each links on this target, or the
-sources it is built from, and whether its declarations were checked against headers), whether it
-has a Rust crate, and each piece of its unsafe code by file and line. That is what an audit reads.
+sources or crate it is built from, and whether its declarations were checked against headers), and each piece of its unsafe code by file and line. That is what an audit reads.
 A check with errors, lint errors included, doesn't print it.
 
 ```text
 Native code the program allows (allowNative):
-  imaging: C libraries c (the platform's; headers checked), png (png; headers checked), codec (built from native/codec.c; headers checked); 2 places of unsafe code
+  imaging: C libraries c (the platform's; headers checked), png (png; headers checked), md (built from native/md; headers checked); 2 places of unsafe code
     src/decode.velt:12  unsafe block
     src/raw.velt:7      unsafe function `rowAt`
-  greet: a Rust crate; no unsafe code
 ```
 
 A library is `headers checked` when it passed the check on this target, `headers listed` when it

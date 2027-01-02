@@ -83,8 +83,7 @@ Strings cross as UTF-8: a string holding a lone surrogate reaches the host with 
 place, as `TextEncoder` writes it. The `Uint8Array` of a `u8[]` argument is valid only during the
 call: keep a copy (`buf.slice()`) for later, since writing it after the call corrupts the
 program. A buffer parameter also takes a view of bytes (a typed array, a `DataView`,
-`xs.subarray(begin, end)`) with no copy, as a system function's does
-([System functions](/docs/reference/system-functions/)).
+`xs.subarray(begin, end)`) with no copy.
 
 Anything else is a compile error that names the parameter and lists what crosses:
 
@@ -180,8 +179,7 @@ error: host function `greet` is not available on x86_64-unknown-linux-gnu
   = note: only a JS host (wasm32-unknown-unknown) provides host functions
 ```
 
-A standard-library function that calls one is reported at the program's call, as for
-[system functions](/docs/reference/system-functions/).
+A standard-library function that calls one is reported at the program's call.
 
 ## The glue's own modules
 

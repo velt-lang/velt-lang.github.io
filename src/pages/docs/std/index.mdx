@@ -109,7 +109,6 @@ below its own. The [catalog](/docs/std/modules/) groups them by what they are fo
 | [jsx](/docs/std/jsx/) | TSX rendering · [attrs](/docs/std/jsx/attrs/) · [jsx-runtime](/docs/std/jsx/jsx-runtime/) · [generic/jsx-runtime](/docs/std/jsx/jsx-runtime/#the-generic-provider) |
 | [math](/docs/std/math/) | integer helpers · [BigInt](/docs/std/math/bigint/) |
 | [mem](/docs/std/mem/) | `needsDrop`, for containers · [arenas](/docs/std/mem/arena/) |
-| [native](/docs/std/native/) | the Velt side of packages with native code |
 | [net](/docs/std/net/) | TCP and TLS, `startTls` · [dns](/docs/std/net/dns/) · [http](/docs/std/net/http/) (`fetch`, global) · [http/h2](/docs/std/net/http/h2/) · [udp](/docs/std/net/udp/) · [url](/docs/std/net/url/) · [websocket](/docs/std/net/websocket/) (the client) |
 | [ops](/docs/std/ops/) | the interfaces of the operators, for generic arithmetic |
 | [os](/docs/std/os/) | platform facts |
@@ -138,7 +137,7 @@ handlers), and drivers for [SQLite](/docs/packages/sqlite/), [PostgreSQL](/docs/
 (`import { serve } from "velt/net/http/server"`) once `package.velt` lists it in `dependencies`. std keeps
 what any of them builds on: `fetch` and the web types, [`velt/net/http/h2`](/docs/std/net/http/h2/),
 [`velt/dev`](/docs/std/dev/), [`velt/ffi`](/docs/std/ffi/) for
-C libraries (and [`velt/native`](/docs/std/native/) for a Rust crate), and the
+C libraries, and the
 [WebSocket client](/docs/std/net/websocket/).
 
 ## How it is made

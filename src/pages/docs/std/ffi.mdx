@@ -1,6 +1,6 @@
 ---
 title: "velt/ffi"
-description: "What crosses to C functions declared with declare c: Ptr, StrBytes, CString, Out, OutPtr, and copies of C memory."
+description: "What crosses to C functions declared with declare c: pointers, strings, out-parameters, handles, callbacks, async completions and buffers C keeps."
 layout: "docs"
 category: "Standard library"
 order: 155
@@ -8,17 +8,16 @@ order: 155
 
 # velt/ffi
 
-`import { Ptr, StrBytes, byteLength, CString, Out, OutPtr, readBytes, readUtf8, readCString } from "velt/ffi"`.
+`import { Ptr, CString, Out, NativeHandle, NativeCallback } from "velt/ffi"`.
 The types that cross to C functions declared with
-[`declare c`](/docs/reference/c-interop/): pointers, strings, out-parameters, and copies of C
-memory. Programs use them only through a binding's safe API; a
+[`declare c`](/docs/reference/c-interop/). Programs use them only through a binding's safe API; a
 [package with native code](/docs/book/native-packages/) uses them to write that API.
 
 ```ts ignore
-import { CString, Out, OutPtr, Ptr, StrBytes, byteLength, readCString } from "velt/ffi";
+import { CString, Out, Ptr, StrBytes, readCString } from "velt/ffi";
 
 declare c("c") function memcmp(a: StrBytes, b: StrBytes, n: usize): i32;
-declare c("c") function strtoll(s: CString, end: OutPtr<u8>, base: i32): i64;
+declare c("c") function strtoll(s: CString, end: Out<Ptr<u8> | null>, base: i32): i64;
 declare c("c") function frexp(x: f64, exp: Out<i32>): f64;
 declare c("c") function getenv(name: CString): Ptr<u8> | null;
 
@@ -31,10 +30,9 @@ const p = unsafe { getenv(new CString("HOME")) };
 const home = p === null ? null : unsafe { readCString(p) };
 ```
 
-Who may import what: `Ptr`, `OutPtr`, `readBytes`, `readUtf8` and `readCString` are raw API,
-importable only by the standard library and by packages with native code that the program allows
-([where unsafe code may be](/docs/reference/c-interop/#where-unsafe-code-may-be)). `CString`,
-`Out`, `StrBytes` and `byteLength` can be imported anywhere:
+`CString`, `Out`, `StrBytes` and `byteLength` can be imported anywhere. The rest is raw API,
+importable only by packages with native code that the program allows
+([where unsafe code may be](/docs/reference/c-interop/#where-unsafe-code-may-be)):
 
 ```ts
 import { CString, Out, byteLength } from "velt/ffi";
@@ -53,6 +51,8 @@ console.log(n.value); // 0
   reads or writes through a `Ptr` outside unsafe code.
 - `Ptr.at<T>(address: usize): Ptr<T>` makes one from an address. It is unsafe: nothing checks that
   a `T` is there, and C will read or write it. `Ptr.addressOf(p): usize` is the address it holds.
+- `Ptr.read<T>(p, i)` and `Ptr.write<T>(p, i, value)` copy the element `i` from and to C's memory,
+  and `Ptr.cast<U>(p)` is the same address as a pointer to a `U`. All three are unsafe.
 - A parameter typed `null` always passes `NULL`.
 
 ## Strings
@@ -69,11 +69,141 @@ console.log(n.value); // 0
 
 ## Out-parameters
 
-- `Out<T>` for a number or `bool` (C's `_Bool`): C writes through a `T *` parameter, and `value`
+- `Out<T>` for a number, a `bool` or a C struct: C writes through a `T *` parameter, and `value`
   holds what it wrote once the call returned. `new Out<T>(initial)` makes one.
-- `OutPtr<T>` for a pointer: C writes through a `T **` parameter (`sqlite3_open_v2`'s database),
-  and `value` is the `Ptr<T>` it wrote, or `null` for `NULL` (also before any call).
-  `new OutPtr<T>()` makes one.
+- `Out<Ptr<T> | null>` for a pointer: C writes through a `T **` parameter (`sqlite3_open_v2`'s
+  database). Start it with `null`.
+- `Ref<S>` is the other direction for a C struct: the call passes the struct, and C reads a copy
+  through its `const S *`.
+
+## C objects
+
+`NativeHandle<T>` owns an object a C library made, with the function that frees it. It passes where
+a C function takes a `Ptr<T>`:
+
+```ts ignore
+import { CString, NativeHandle, Out, Ptr } from "velt/ffi";
+
+declare c type demo_db;
+declare c("demo") function demo_open(name: CString, db: Out<Ptr<demo_db> | null>): i32;
+declare c("demo") function demo_count(db: Ptr<demo_db>): i32;
+declare c("demo") function demo_close(db: Ptr<demo_db>): void;
+
+export class Database {
+  #db: NativeHandle<demo_db>;
+
+  constructor(name: string) {
+    const out = new Out<Ptr<demo_db> | null>(null);
+    // SAFETY: the name is NUL-terminated, and `out` is written before the call returns.
+    const status = unsafe { demo_open(new CString(name), out) };
+    const db = out.value;
+    if (status !== 0 || db === null) {
+      throw new Error(`cannot open ${name}`);
+    }
+    this.#db = new NativeHandle<demo_db>(db, (p) => {
+      // SAFETY: `p` came from demo_open, and the handle runs this once.
+      unsafe { demo_close(p); }
+    });
+  }
+
+  count(): i32 {
+    // SAFETY: the handle keeps the database open for the call.
+    return unsafe { demo_count(this.#db) };
+  }
+
+  close() {
+    this.#db.dispose();
+  }
+}
+```
+
+The object is freed exactly once: at `dispose()`, when the handle's last reference goes, or, if a
+call is still using it, when that call ends. A call with a disposed handle throws `HandleClosed`.
+`handle.closed` says whether it was disposed, and `handle.use((p) => …)` (unsafe) lends the raw
+pointer to a closure. Async calls take handles too.
+
+## Callbacks
+
+`CFunction<F>` is a C function pointer, `NativeCallback<F>` a closure that C calls with a
+`CallbackContext`, and `CStr` a string C passes to either. The reference has the
+[examples and rules](/docs/reference/c-interop/#functions-c-calls).
+
+- `new NativeCallback<F>(f, options?)`: `fn` and `context` are what C gets, and `dropped` counts the
+  queued calls that found no room. Options: `thread` (`"auto"` or `"any"`), `capacity` (calls in the
+  queue, 1024) and `bytes` (room for the queued calls' strings, 64 KiB).
+- An undisposed callback that C may call from its own thread keeps the program running.
+- Calling a `CFunction` that C gave you is unsafe: `unsafe { f(a, b) }`.
+
+## Functions C calls by name
+
+`export` gives a top-level function a C name, which the package's C sources can call:
+
+```ts ignore
+import { export as cExport } from "velt/ffi";
+
+@cExport("demo_on_row")
+function onRow(n: i32): i32 {
+  return n * 10;
+}
+```
+
+The function takes and returns numbers, `bool` and pointers, throws nothing, and uses no module
+state, since C may call it on any thread. With `{ thread: "first" }` it may use module state, and
+only the program's first thread may call it. A panic in it ends the program. A call by name works in
+neither `velt dev` nor a debug build on Windows nor WebAssembly.
+
+## Buffers C keeps
+
+An array can move when it grows, so C may use it only during a call. A `PinnedBuffer<T>` never
+moves, and lends its memory for longer:
+
+```ts ignore
+import { Lease, PinnedBuffer } from "velt/ffi";
+
+declare c("demo") function demo_fill(out: Lease<f32>, n: i32): void;
+declare c("demo") async function demo_fill$later(out: Lease<f32>, n: i32): void;
+
+const samples = new PinnedBuffer<f32>(4);        // 4 zeros
+// SAFETY: demo_fill writes 4 floats, during the call only.
+unsafe { demo_fill(samples.lend(), 4); }
+console.log(samples.view.toArray());             // [ 0, 0.5, 1, 1.5 ]
+
+// SAFETY: as above; the async call holds the buffer until C is done.
+const filling = unsafe { demo_fill$later(samples.lend(), 4) };
+await samples.returned();                        // no call uses it any more
+await filling;
+```
+
+- `view` reads and writes the elements: `view[i]`, `fill`, `toArray()`, `for...of`.
+- `lend()` gives a `Lease<T>` for a `T *`, and `lendReadonly()` a `ReadonlyLease<T>` for a
+  `const T *`. Using the buffer while it is lent is a compile error where the compiler sees it, and
+  stops the program otherwise.
+- `lendOwned(buf)` gives an `OwnedLease<T>` to keep in a field, for memory C uses until you say
+  stop: pass its `lease`, and `end()` gives the buffer back.
+- One thread uses a buffer's elements. Give another task a `clone()`.
+
+## Arrays of any element type
+
+A generic library can't name its caller's type in a C declaration. `lendArrayReadonly(xs, use)`
+calls `use` with the address of the elements and their size in bytes, for a `const void *`:
+
+```ts ignore
+import { Ptr, lendArrayReadonly } from "velt/ffi";
+
+declare c("demo") function demo_sum(data: Ptr<void>, bytes: usize): f64;
+
+// SAFETY: demo_sum reads the bytes during the call only.
+console.log(unsafe { lendArrayReadonly([1.5, 2.5], (at, bytes) => demo_sum(at, bytes)) }); // 4
+```
+
+`lendArray` is the one for memory C writes. Both are unsafe and copy nothing. The elements are
+numbers, or structs of numbers.
+
+## errno
+
+`{ errno: true }` on a declaration and [`lastOsError()`](/docs/std/os/) are the way to read a call's
+error. `errno(): i32` and `setErrno(value)` (both unsafe) are the thread's live value, for a signal
+handler that has to put it back.
 
 ## Reading C memory
 

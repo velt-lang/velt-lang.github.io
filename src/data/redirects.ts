@@ -22,6 +22,7 @@ const STD_GUIDES: Record<string, string> = {
     fetch: 'net/http',
     fs_stream: 'fs/stream',
     html: 'text/html',
+    native: '/docs/book/native-packages/',
     // velt:http was the server, but most links to it were about Request and Response.
     http: 'net/http',
     http_server: '/docs/packages/http-server/',
@@ -87,4 +88,5 @@ const under = (root: string, map: Record<string, string>) =>
 export const REDIRECTS: Record<string, string> = {
     ...under('/docs/std/', STD_GUIDES),
     ...under('/docs/api/', STD_API),
+    '/docs/reference/system-functions/': '/docs/reference/c-interop/',
 };

@@ -94,14 +94,9 @@ A package that needs different code on a JavaScript host keeps it in a condition
 the condition `js` selects the file for `wasm32-unknown-unknown` builds, `wasm` for both
 WebAssembly targets ([conditional imports](/docs/reference/modules/#conditional-imports)).
 
-[System functions](/docs/reference/system-functions/) don't exist on WebAssembly: a program may
-declare one (so portable code can choose by platform), but a call of it is a compile error:
-
-```text
-error: system function `lseek` is not available on wasm32-wasip1
-  = note: `main` calls it
-  = note: this target has no system functions
-```
+C libraries don't exist on WebAssembly: a package that calls one with
+[`declare c`](/docs/reference/c-interop/) gives the WebAssembly build another file the same way. A call
+of a C function there is a compile error.
 
 ## In the browser
 

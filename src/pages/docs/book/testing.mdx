@@ -238,7 +238,7 @@ its last report, marked `(cached)`. That holds only where the compiler can show 
 change: the program reaches nothing outside itself, meaning no file system, network, clock
 (`Date.now()`, `performance.now()`, the time zone), environment (`process.env`,
 `process.memoryUsage()`, the number of workers), child processes, random numbers, standard input,
-system functions (`declare system function`) or native code. Only what the compiler knows to be
+or native code. Only what the compiler knows to be
 pure counts as inside: strings, collections, numbers, JSON, regular expressions, promises, timers,
 threads, channels, atomics and printing. A file whose tests reach anything else runs every time,
 and says what it reaches:

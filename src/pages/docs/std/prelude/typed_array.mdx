@@ -82,7 +82,7 @@ console.log(JSON.stringify(bytes));               // {"0":11,"1":9,"2":44}
   when `b` became shorter, as its `slice`, `subarray` and `with` do ([prelude](/docs/std/prelude/)). An
   index may be an integer of any type (`xs[k]` with `k: usize`), as for arrays.
 - **To the system**: a typed array or a `DataView` passed to `velt/fs`'s `readSync` /
-  `writeSync` or to a [system function](/docs/reference/system-functions/#views)'s buffer
+  `writeSync` or to a [C function](/docs/reference/c-interop/#what-crosses)'s array
   parameter passes its bytes where they are, with no copy (`readSync(fd, page.subarray(0, 512))` reads into the page).
 - **Across tasks**: a typed array (or buffer) sent to `spawn` or over a channel is copied, with
   its buffer, as any value a task receives is ([Async](/docs/reference/async/)): the two tasks
