@@ -1,0 +1,46 @@
+---
+title: "velt/async_context"
+description: "AsyncLocalStorage, as in Node: a value that follows one piece of work through all its async calls."
+layout: "docs"
+category: "Standard library"
+order: 45
+---
+
+# velt/async_context
+
+`import { AsyncLocalStorage } from "velt/async_context"`. A value that follows one piece of work through
+all its async calls, as Node's class of the same name does: the id of a request in every line it logs,
+without handing it to each function.
+
+```ts
+import { AsyncLocalStorage } from "velt/async_context";
+
+const requestId = new AsyncLocalStorage<string>();
+
+function log(text: string): void {
+  console.log(`[${requestId.getStore() ?? "-"}] ${text}`);
+}
+
+async function handle(id: string): Promise<void> {
+  await requestId.run(id, async () => {
+    log("begin");
+    await sleep(5);
+    log("end");
+  });
+}
+
+await Promise.all([handle("a"), handle("b")]);
+log("done");
+// [a] begin
+// [b] begin
+// [a] end
+// [b] end
+// [-] done
+```
+
+- `run(store, fn)` calls `fn` and returns its result. `store` is the value in everything `fn` does,
+  also after an `await`.
+- `exit(fn)` calls `fn` without a value.
+- `getStore()` gives the value, or `undefined` outside any `run`.
+- A task started with `spawn` begins without a value. Hand it over as an argument, and call `run` in
+  the task.

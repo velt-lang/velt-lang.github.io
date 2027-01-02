@@ -265,8 +265,8 @@ contents.
   `IterableIterator<T>` or `IteratorObject<T>`; a generator function expression may leave it
   out). A `for...of` over
   a generator call allocates nothing and runs like a hand-written loop. There is no `return
-  value`, `next(value)` or `throw()`, and a `finally` block in a generator cannot `yield`,
-  throw, or `break` out of it ([Generators](/docs/reference/functions/#generators)).
+  value`, and a `finally` block in a generator cannot `yield`, throw, or `break` out of it
+  ([Generators](/docs/reference/functions/#generators)).
 - Async generators (`async function*`, `async *name()`) and `for await` work as in JS too
   (`AsyncGenerator<T>`); a `for await` over an async generator call allocates nothing
   ([Async generators](/docs/reference/functions/#async-generators)). Unlike JS, dropping a
@@ -326,13 +326,14 @@ A `.ts` file keeps TypeScript's rules: it may throw any value, and `catch (e)` g
 
 ## Memory
 
-There is no garbage collector, so no GC pauses and no heap tuning: memory is freed as soon as
-its last reference goes away, and `[Symbol.dispose]()` runs at that moment. Memory is managed
+Memory is freed as soon as its last reference goes away, and `[Symbol.dispose]()` runs at that moment.
+No garbage collector stops the program. Memory is managed
 automatically: you write no annotations, and the compiler works out when each object is freed. Objects are shared references exactly
 like in JS (`const b = a; b.push(1)` changes `a`), and `.clone()` is an explicit deep copy.
 Values with a single owner cost nothing extra; only types the program actually shares get a
-reference count. Reference cycles are not freed; `WeakRef`, `WeakMap` and `WeakSet` work as in JS and let go of their targets at once (**planned**: `weak` fields)
-([Memory without a garbage collector](/docs/book/memory/)).
+reference count. Objects that refer to each other in a circle are found and freed by a small
+collector that each task runs for itself. `WeakRef`, `WeakMap`, `WeakSet` and `weak` fields let go of
+their targets at once ([Memory without a garbage collector](/docs/book/memory/)).
 
 ## Modules
 
@@ -351,12 +352,11 @@ reference count. Reference cycles are not freed; `WeakRef`, `WeakMap` and `WeakS
 
 ## Not supported
 
-`var` in nested blocks and loops, `eval`, prototypes, `delete` (other than on a `Record`),
+`var` in nested blocks and loops, `eval`, prototypes,
 `with`, TC39 run-time decorators (Velt's decorators are typed and read at compile time:
 [Decorators](/docs/reference/decorators/)), symbols made at run time as object keys (a symbol key must be a module
-constant: [Symbols](/docs/reference/types/#symbols)), `BigInt` values (the type `bigint` has none
-yet, [Types](/docs/reference/types/#bigint); use [`velt/math`](/docs/std/math/bigint/)), Unicode
-identifiers. `x!` is checked (a `null` panics) where TypeScript trusts it, and `as const` keeps
+constant: [Symbols](/docs/reference/types/#symbols)), `bigint` literals (write `BigInt(10)`, not `10n`),
+Unicode identifiers. `x!` is checked (a `null` panics) where TypeScript trusts it, and `as const` keeps
 the value as it is. `Date` follows JS (months 0-11, local-time getters); its `toString()` has no
 time zone name and its `toLocale…` methods always format as `en-US`. JSX is supported for
 server-side rendering ([TSX](/docs/reference/tsx/), [`velt/jsx`](/docs/std/jsx/)), and a
@@ -375,7 +375,7 @@ answers).
 | `if (count)`, `port \|\| 8080` | the same (`0`, `NaN`, `""`, `null` and `undefined` are falsy; `\|\|` and `&&` return an operand) | — |
 | `==` coerces | no coercion: `==` is `===` except that `x == null` also matches `undefined`, and the reverse (objects by identity, `deepEqual` for contents); both sides have the same type | — |
 | objects are shared references | the same: arrays, maps, class instances, object types and closures are references, freed when the last reference goes | — |
-| garbage collector | deterministic freeing, no pauses; `[Symbol.dispose]()`, `using`, `await using`; `WeakRef`, `WeakMap`, `WeakSet`; cycles are not freed | `weak` fields |
+| garbage collector | an object is freed when its last reference goes, and cycles of objects by a small collector of each task; `[Symbol.dispose]()`, `using`, `await using`; `WeakRef`, `WeakMap`, `WeakSet`, and `weak` fields (`next: weak Node \| null`) | — |
 | structural typing everywhere | object types and interfaces with only fields structural but exact; a class implements an interface with methods by declaring `implements`, an object literal by fitting it | — |
 | `any`, `unknown`, type assertions | `any` and `unknown` hold a value with its type, checked when converted back (a `TypeError` instead of a wrong value); `as` converts numbers and dynamic values, no unchecked assertions; `JsonValue` for dynamic JSON | — |
 | `catch (e)` gives an `unknown` | an `Error` in a `.velt` file; `catch (e: unknown)` gives the thrown value | — |
@@ -387,10 +387,10 @@ answers).
 | top-level statements | the same: the root file's run as the program, with top-level `await`; an imported module's run once when it is evaluated, in Node's order (no top-level `await` there) | — |
 | mutable module globals | the same: a module `let` is one per process, read and updated by every task, without lost updates ([module state](/docs/reference/variables/#module-state)) | — |
 | `arr.sort()` sorts as strings | `sort()` and `toSorted()` sort numbers numerically; with a comparator they work like TypeScript | — |
-| `xs.sort()`, `xs.reverse()`, `xs.fill(v)` return the array | they work in place and return nothing (returning the array would make it reference counted), but a chained access reads the changed array as in TypeScript (`xs.sort().join(",")`); other uses of the result are an error with the fix; `xs.toSorted()` and `xs.toReversed()` return sorted / reversed copies, as in ES2023 | — |
+| `xs.sort()`, `xs.reverse()`, `xs.fill(v)` return the array | the same: they work in place and return the array; `xs.toSorted()` and `xs.toReversed()` return copies | — |
 | `xs.length = 0` | the same: setting `length` drops the elements past it; a larger `length` panics (arrays have no holes) | — |
 | `xs.splice(i, n, a, b)`, `xs.push(a, b)` | the same | — |
-| `p.then(f).catch(g)` | the same; `catch(g)` gives the promise's value type | `catch` changing the value type |
+| `p.then(f).catch(g)` | the same | — |
 | `process.stdout.write(s)`, `process.stderr.write(s)`, `process.env.X` | the same on the builtin `process` (`process.env.X` is `string \| undefined`; instead of assigning to it or `delete`, call `setEnv` and `removeEnv` from `velt/process`) | — |
 | `Object.keys(process.env)`, `{ ...process.env }` | `envAll()` from `velt/process`: a `Record<string, string>` snapshot, in the same order | — |
 | `process.argv` | the same layout, `[runtime, script, ...args]`: the script is the source file under `velt run`, the executable for a built program; each read is a new array, so changing it in place is an error (copy it first) | — |
@@ -399,7 +399,7 @@ answers).
 | decorators | typed compile-time decorators (`declare decorator function`, `@x(args)`), checked like calls; nothing runs | TC39 run-time decorators |
 | operators on objects are errors (or ToPrimitive) | operator methods: `a + b` calls `a[Symbol.add](b)` on classes, structs, SIMD vectors, `BigInt`, `Duration`; `m[i, j]` indexers; built-in types and `any` keep JS's operators | — |
 | `for...of` over any `Iterable`; `IteratorResult` has `value: undefined` when done | the same protocol (`[Symbol.iterator]()`, `next()`, `return()` on early exit, returning `{ done: true }`); a done result has `value: undefined`; `for await` over `AsyncIterable`s, and over arrays of promises | — |
-| generators: `function*`, `yield`, `yield*`, `Generator<T, TReturn, TNext>` | the same, lazy; TS's `Generator<T, void, unknown>` spelling means `Generator<T>`, and a real `TReturn` is an error; no `return value`, `next(value)` (so `yield` has no value) or `throw()`, each an error that says so; a `for...of` over a call allocates nothing; async generators (`AsyncGenerator<T>`) likewise, and `yield p` there awaits a promise `p` as in JS | — |
+| generators: `function*`, `yield`, `yield*`, `Generator<T, TReturn, TNext>` | the same, lazy; TS's `Generator<T, void, unknown>` spelling means `Generator<T>`, and a real `TReturn` is an error; `yield` gives a value when `TNext` is written (`Generator<number, void, string>`); a `for...of` over a call allocates nothing; async generators (`AsyncGenerator<T>`) likewise, and `yield p` there awaits a promise `p` as in JS | — |
 | arrays, strings, `Map`s and `Set`s are `Iterable`; `a[Symbol.iterator]()` | the same: they convert to `Iterable<T>` values and satisfy `Iterable<T>` bounds (`sum(xs: Iterable<number>)` takes `[1, 2, 3]`); `x[Symbol.iterator]()` returns an `Iterator<T>`, live for arrays as in JS; map and set iterators are live too; `for...of` over a map (a variable, field, getter, element or call result, or its `keys()`, `values()`, `entries()`) and `forEach` are live, as in JS | — |
 | `IterableIterator<T>`, `IteratorObject<T>`, `AsyncIterableIterator<T>`, `IteratorResult<T, TReturn>` | the same interfaces (`[Symbol.iterator]()` returns `Iterator<T>`: no covariant returns); generators implement them, and such a value converts to an `Iterable<T>`. `IteratorResult<T, void>` is `IteratorResult<T>`; a real `TReturn` is an error | an `IterableIterator<T>` value converting to `Iterator<T>` (interface values don't convert to the interfaces they extend) |
 | spread, `Array.from`, array destructuring, `new Map` / `new Set` of any iterable (strings, `Map`s, `Set`s, generators) | the same: an iterable is iterated where it stands, destructuring takes only the values it needs and then closes the iterator, and over a direct generator call only the result is allocated | an array-typed spread source is evaluated before the literal's other elements (`[f(), ...g()]` with `g(): T[]` calls `g` first; the elements are still read in place); a nested pattern takes its values after the outer one has taken all of its own |

@@ -89,8 +89,11 @@ below its own. The [catalog](/docs/std/modules/) groups them by what they are fo
 
 | Module | Pages |
 |---|---|
+| [arch](/docs/std/arch/) | what this CPU can do, and the instructions for it |
+| [async_context](/docs/std/async_context/) | `AsyncLocalStorage`, as in Node |
 | [cli](/docs/std/cli/) | command-line programs: arguments, subcommands, `--help`, exit codes |
 | [collections](/docs/std/collections/) | [BTreeMap](/docs/std/collections/btree_map/) · [ConcurrentMap](/docs/std/collections/concurrent_map/) · [Deque](/docs/std/collections/deque/) · [PriorityQueue](/docs/std/collections/priority_queue/) · [Set](/docs/std/collections/set/) · [SortedMap](/docs/std/collections/sorted_map/) |
+| [compiler](/docs/std/compiler/) | decorators for inlining, CPU features and layout |
 | [compress](/docs/std/compress/) | gzip, zlib, DEFLATE, Brotli: compression and decompression |
 | [crypto](/docs/std/crypto/) | hashing, HMAC, HKDF, key exchange, signature checks, authenticated encryption, secure random values |
 | [dev](/docs/std/dev/) | the graceful stop under `velt dev` |
@@ -98,15 +101,17 @@ below its own. The [catalog](/docs/std/modules/) groups them by what they are fo
 | [ffi](/docs/std/ffi/) | pointers, C strings and buffers for `declare c` code |
 | [fs](/docs/std/fs/) | files and directories · [file streams](/docs/std/fs/stream/) |
 | [generate](/docs/std/generate/) | what source generators are written with |
+| [gpu](/docs/std/gpu/) | functions that run on the graphics card (an experiment) |
 | [half](/docs/std/half/) | `f16[]` and `bf16[]` in bulk: from bytes, to and from `f32[]`, dot products |
 | [hash](/docs/std/hash/) | stable, non-cryptographic hashing |
-| [host](/docs/std/host/) | `HostRef`: JS values for host functions on JavaScript hosts |
+| [host](/docs/std/host/) | `HostRef`: JS values for host functions on JavaScript hosts · [worker](/docs/std/host/worker/) (requests, for server packages) |
 | [io](/docs/std/io/) | `IoError`, readers and writers · [streams](/docs/std/io/streams/) (`ReadableStream`, global) |
 | [jsx](/docs/std/jsx/) | TSX rendering · [attrs](/docs/std/jsx/attrs/) · [jsx-runtime](/docs/std/jsx/jsx-runtime/) · [generic/jsx-runtime](/docs/std/jsx/jsx-runtime/#the-generic-provider) |
 | [math](/docs/std/math/) | integer helpers · [BigInt](/docs/std/math/bigint/) |
 | [mem](/docs/std/mem/) | `needsDrop`, for containers · [arenas](/docs/std/mem/arena/) |
 | [native](/docs/std/native/) | the Velt side of packages with native code |
 | [net](/docs/std/net/) | TCP and TLS, `startTls` · [dns](/docs/std/net/dns/) · [http](/docs/std/net/http/) (`fetch`, global) · [http/h2](/docs/std/net/http/h2/) · [udp](/docs/std/net/udp/) · [url](/docs/std/net/url/) · [websocket](/docs/std/net/websocket/) (the client) |
+| [ops](/docs/std/ops/) | the interfaces of the operators, for generic arithmetic |
 | [os](/docs/std/os/) | platform facts |
 | [package](/docs/std/package/) | the type of `package.velt` |
 | [path](/docs/std/path/) | paths |
@@ -127,9 +132,9 @@ The prelude's globals have pages of their own too: [Symbol](/docs/std/prelude/sy
 
 The standard library is the core every program can count on. Servers and database drivers are
 libraries, so they are [packages](/docs/packages/), written on public std APIs only:
-[http-server](/docs/packages/http-server/) (`serve`, with web-standard `Request` and `Response`
-handlers), [sqlite](/docs/packages/sqlite/), [postgres](/docs/packages/postgres/) and
-[redis](/docs/packages/redis/). A program imports a package by its name
+an [HTTP server](/docs/packages/http-server/) (`serve`, with web-standard `Request` and `Response`
+handlers), and drivers for [SQLite](/docs/packages/sqlite/), [PostgreSQL](/docs/packages/postgres/) and
+[Redis](/docs/packages/redis/). A program imports a package by its name
 (`import { serve } from "velt/net/http/server"`) once `package.velt` lists it in `dependencies`. std keeps
 what any of them builds on: `fetch` and the web types, [`velt/net/http/h2`](/docs/std/net/http/h2/),
 [`velt/dev`](/docs/std/dev/), [`velt/ffi`](/docs/std/ffi/) for

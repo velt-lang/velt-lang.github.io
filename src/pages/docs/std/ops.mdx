@@ -1,0 +1,42 @@
+---
+title: "velt/ops"
+description: "The interfaces of the operators, for generic functions that add, multiply or compare values of any number type."
+layout: "docs"
+category: "Standard library"
+order: 262
+---
+
+# velt/ops
+
+`import type { Arithmetic } from "velt/ops"`. The interfaces of the operators, for a generic function
+that calculates with its type parameter:
+
+```ts
+import type { Arithmetic } from "velt/ops";
+
+function dot<T extends Arithmetic<T>>(a: T[], b: T[], zero: T): T {
+  let sum = zero;
+  for (let i = 0; i < a.length; i++) {
+    sum = sum + a[i] * b[i];
+  }
+  return sum;
+}
+
+console.log(dot([1, 2, 3], [4, 5, 6], 0)); // 32
+const xs: i32[] = [1, 2];
+console.log(dot(xs, xs, 0)); // 5
+```
+
+`Arithmetic<T>` is `+`, `-`, `*` and `/`. There is an interface for each operator too, so a function can
+ask for what it needs:
+
+| Operators | Interfaces |
+|---|---|
+| `+` `-` `*` `/` `%` `**` | `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Pow` |
+| `&` `\|` `^` `<<` `>>` `>>>` | `BitAnd`, `BitOr`, `BitXor`, `Shl`, `Shr`, `UShr` |
+| `-x`, `~x` | `Neg`, `BitNot` |
+| `+=`, `-=`, … | `AddAssign`, `SubAssign`, … |
+| `m[i]`, `m[i] = v` | `Index`, `SetIndex` |
+
+All number types have them. A class or struct of your own has one by defining the
+[operator method](/docs/reference/classes/#operator-methods), such as `[Symbol.add]`.

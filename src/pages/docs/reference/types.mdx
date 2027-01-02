@@ -493,7 +493,7 @@ A class or interface may declare a method, getter or setter with such a key (`[K
 `o[KEY] = v` and `KEY in o` find it. A quoted key is an ordinary string key, also one that reads
 like a symbol (`"[x]"`, `"[Symbol(k)]"`); only names starting with `"[Symbol.` or with the
 noncharacter U+FFFF are reserved (Velt names symbol-keyed members with them). `console.log`
-shows a symbol-keyed member after the others as `[Symbol(description)]: v`, and
+shows a symbol-keyed member after the others as `Symbol(description): v`, and
 `JSON.stringify` and `Object.keys` leave it out, as in Node; `JSON.parse` never fills one,
 whatever keys the text has (a required symbol-keyed field makes the decode fail).
 
@@ -520,8 +520,8 @@ function branded(tag: string): Tagged {
 
 const a = branded("div");
 const b: Tagged = { tag: "p" };
-console.log(a, b, BRAND in a, BRAND in b); // { tag: 'div', [Symbol(brand)]: true } { tag: 'p' } true false
-console.log((b as any)[BRAND] === true, { ...a }); // false { tag: 'div', [Symbol(brand)]: true }
+console.log(a, b, BRAND in a, BRAND in b); // { tag: 'div', Symbol(brand): true } { tag: 'p' } true false
+console.log((b as any)[BRAND] === true, { ...a }); // false { tag: 'div', Symbol(brand): true }
 ```
 
 `KEY in o` is `true` when `o`'s type declares the member, `false` when it doesn't, and for an
@@ -557,7 +557,7 @@ function describe(c: Cell | VNode): string {
 }
 
 const n: VNode = { type: "div", [VNODE]: true };
-console.log(n, isVNode(n), VNODE in n); // { type: 'div', [Symbol(vnode)]: true } true true
+console.log(n, isVNode(n), VNODE in n); // { type: 'div', Symbol(vnode): true } true true
 console.log(JSON.stringify(n), MODEL === Symbol.for("app.model")); // {"type":"div"} true
 const tokens = new Map<symbol, string>();
 tokens.set(MODEL, "model");

@@ -1,0 +1,31 @@
+---
+title: "velt/host/worker"
+description: "The requests a program gets from a JavaScript platform such as Cloudflare Workers, for writing a server of your own."
+layout: "docs"
+category: "Standard library"
+order: 186
+---
+
+# velt/host/worker
+
+`import { accept, respond } from "velt/host/worker"`. The requests a program gets when it is built for a
+JavaScript platform ([`velt build --host`](/docs/tooling/webassembly/#javascript-platforms-velt-build---host)).
+The [HTTP server](/docs/packages/http-server/) uses it, and its `serve` is what a program wants. This
+module is for a server package of your own.
+
+```ts ignore
+import { accept, method, respond, url } from "velt/host/worker";
+
+while (true) {
+  const req = await accept();
+  const text = `${method(req)} ${url(req)}`;
+  respond(req, 200, "content-type: text/plain", new TextEncoder().encode(text));
+}
+```
+
+- `accept()` waits for the next request, in the order they came. A request is a
+  [`HostRef`](/docs/std/host/), which the other functions take.
+- `method`, `url`, `headers` and `remoteAddr` read it. Headers are `name: value` lines.
+- `hasBody` says whether there is a body, and `read` gives its next piece, an empty one at the end.
+- `respond(req, status, headers, body)` answers at once. `respondStream(req, status, headers)` returns a
+  stream for `write(stream, chunk)` and `close(stream)`.

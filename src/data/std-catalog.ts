@@ -54,6 +54,7 @@ export const CATEGORIES: Category[] = [
     {
         id: 'conc', title: 'Concurrency', blurb: 'Tasks across every core', modules: [
             ['task', 'Cancellation, timeouts and taskScope.'],
+            ['async_context', 'AsyncLocalStorage: a value that follows one piece of work.'],
             ['sync', 'Atomic building blocks: Backoff and VersionLatch.'],
             ['sync/channel', 'Typed queues between tasks.'],
             ['sync/epoch', 'Epoch-based reclamation of shared values.'],
@@ -96,6 +97,9 @@ export const CATEGORIES: Category[] = [
             ['math/bigint', 'Arbitrary-precision integers.'],
             ['simd', 'Vector types and lane-wise methods.'],
             ['half', 'f16[] and bf16[] in bulk: from bytes, widened, narrowed.'],
+            ['ops', 'The interfaces of the operators, for generic arithmetic.'],
+            ['gpu', 'Functions that run on the graphics card (an experiment).'],
+            ['arch', 'CPU extensions: checks and instructions.'],
         ],
     },
     {
@@ -103,11 +107,13 @@ export const CATEGORIES: Category[] = [
             ['test', 'The runner velt test builds into test programs.'],
             ['test/http', 'expect matchers for a Response.'],
             ['package', 'The type of the package manifest, package.velt.'],
-            ['dev', 'The graceful stop under velt dev.'],
+            ['dev', 'The graceful stop and hot swaps under velt dev.'],
             ['generate', 'What source generators are written with.'],
             ['native', 'The Velt side of packages with native code.'],
             ['ffi', 'Pointers, C strings and buffers for declare c code.'],
             ['host', 'HostRef: JS values for host functions on JavaScript hosts.'],
+            ['host/worker', 'The requests of a JavaScript platform, for server packages.'],
+            ['compiler', 'Decorators for inlining, CPU features and layout.'],
             ['reflect', 'What an any holds at run time.'],
         ],
     },

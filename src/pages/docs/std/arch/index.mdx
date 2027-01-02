@@ -1,0 +1,45 @@
+---
+title: "velt/arch"
+description: "What this CPU can do, and the instructions for it: velt/arch/x86 and velt/arch/arm, one class per CPU extension."
+layout: "docs"
+category: "Standard library"
+order: 35
+---
+
+# velt/arch
+
+`import { Popcnt } from "velt/arch/x86"`, `import { Crc32 } from "velt/arch/arm"`. One class for each
+extension of a CPU, with a check whether this machine has it and its instructions as methods. Most
+programs want [`velt/simd`](/docs/std/simd/), which is the same on every CPU.
+
+```ts
+import { Popcnt } from "velt/arch/x86";
+
+function countBits(x: u64): u64 {
+  let n: u64 = 0;
+  for (let v = x; v != 0; v = v & (v - 1)) {
+    n++;
+  }
+  return n;
+}
+
+const x: u64 = 255;
+if (Popcnt.isSupported()) {
+  console.log(Popcnt.popCountU64(x)); // 8
+} else {
+  console.log(countBits(x)); // 8
+}
+```
+
+- `isSupported()` is `false` on another kind of CPU, on WebAssembly and in debug builds, so a program
+  always needs the other branch. Ask once, outside a hot loop.
+- A call of an instruction sits in the `if` of its check, or in a function marked
+  [`@targetFeature`](/docs/std/compiler/) for it. Anything else is a compile error.
+- Build with [`--cpu`](/docs/tooling/platforms/#cpu) for a CPU that has the extension, and the check costs
+  nothing.
+- `VELT_CPU_DISABLE=popcnt` makes a program take the other branch, to test it.
+
+| Module | Classes |
+|---|---|
+| `velt/arch/x86` | `Adx`, `Aes`, `Avx`, `Avx2`, `Avx512Bitalg`, `Avx512BW`, `Avx512CD`, `Avx512DQ`, `Avx512F`, `Avx512Vbmi`, `Avx512VL`, `Bmi1`, `Bmi2`, `Cmpxchg16b`, `F16c`, `Fma`, `Lzcnt`, `Movbe`, `Pclmulqdq`, `Popcnt`, `Sha`, `Sse3`, `Sse41`, `Sse42`, `Ssse3`, `Vector256`, `Vector512` |
+| `velt/arch/arm` | `Aes`, `Bf16`, `Crc32`, `Dp`, `Fp16`, `I8mm`, `Pmull`, `Sha256`, `Sha3` |

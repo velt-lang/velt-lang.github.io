@@ -1,0 +1,55 @@
+---
+title: "velt/gpu"
+description: "Functions that run on the graphics card: write them in Velt, get them as WGSL, and run the same function on the processor."
+layout: "docs"
+category: "Standard library"
+order: 165
+---
+
+# velt/gpu
+
+import { Callout } from '@/components/mdx';
+
+`import { gpu, gpuCode, index } from "velt/gpu"`. Write a function for the graphics card in Velt. The same
+function runs on the processor, so you can test it like any other.
+
+<Callout kind="warn" title="An experiment">
+
+This module may change from one version to the next.
+
+</Callout>
+
+```ts
+import { gpu, gpuCode, index } from "velt/gpu";
+
+@gpu
+function scale(xs: f32[], by: f32, @index i: u32): void {
+  xs[i] = xs[i] * by;
+}
+
+// On the processor, one call for each element:
+const xs: f32[] = [1, 2, 3];
+for (let i: u32 = 0; i < 3; i++) {
+  scale(xs, 2, i);
+}
+console.log(xs); // [ 2, 4, 6 ]
+
+// For the graphics card:
+const code = gpuCode(scale);
+console.log(code.params.map((p) => p.name)); // [ 'xs', 'by', 'i' ]
+console.log(code.text.includes("fn scale")); // true
+```
+
+- `@gpu` marks a function at the top of a file. It, and all it calls, may use only what a graphics card
+  can do: numbers, structs, arrays, loops and the types below; the compiler says what doesn't fit.
+- `@index` marks the parameter that gets the number of the run.
+- `gpuCode(f)` gives the function as text in the graphics card's language (WGSL), with its parameters
+  described. `gpuText` joins several into one module.
+- This module opens no graphics card. A graphics library makes the buffers that `code.params`
+  describes, writes the entry point and runs it.
+
+| | |
+|---|---|
+| Vectors and matrices | `Vec2f`, `Vec3f`, `Vec4f`, `Vec2i`, `Vec3i`, `Vec4i`, `Mat3f`, `Mat4f`, made with `vec3f(1, 2, 3)` and the like |
+| Images | `Texture2D`, `WritableTexture2D`, their arrays, `TextureCube`, `DepthTexture2D`, and `Sampler` |
+| Functions | `clamp`, `mix`, `smoothstep`, `step`, `fract`, `pow`, `exp2`, `inverseSqrt`, `atomicAdd`, and `pack…` / `unpack…` for colours in one `u32` |

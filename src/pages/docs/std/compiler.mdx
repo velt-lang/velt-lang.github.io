@@ -1,0 +1,45 @@
+---
+title: "velt/compiler"
+description: "Decorators that tell the compiler how to compile a function or lay out a struct: inlining, rare paths, CPU features, alignment."
+layout: "docs"
+category: "Standard library"
+order: 65
+---
+
+# velt/compiler
+
+`import { cold, inline } from "velt/compiler"`. Decorators for the few functions where the compiler's
+own choice isn't the best. Measure first: most programs need none.
+
+```ts
+import { cold, inline, noInline } from "velt/compiler";
+
+@cold
+function refuse(n: number): never {
+  throw new RangeError(`${n} is no percentage`);
+}
+
+@inline
+function percent(n: number): number {
+  if (n < 0 || n > 100) refuse(n);
+  return n / 100;
+}
+
+@noInline
+function total(xs: number[]): number {
+  return xs.reduce((a, x) => a + percent(x), 0);
+}
+
+console.log(total([50, 25])); // 0.75
+```
+
+| Decorator | On | |
+|---|---|---|
+| `@inline` | a function or method | prefer to put its body into its callers; `@inline("always")` does so at every call in release builds |
+| `@noInline` | a function or method | keep every call a call |
+| `@cold` | a function or method | its calls are rare, as for an error path: release builds keep the way to them out of the hot code |
+| `@targetFeature("avx2-x86")` | a function | compile it for a CPU extension; each call sits behind a check of it ([`velt/arch`](/docs/std/arch/)) |
+| `@repr("transparent")` | a struct with one field | pass it to C exactly as that field |
+| `@align(64)` | a struct | align its values, for example one to a cache line |
+
+`@inline`, `@noInline` and `@cold` don't go on a generator or an async function.
