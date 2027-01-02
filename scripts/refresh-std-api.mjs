@@ -27,10 +27,23 @@ if (doc.schemaVersion !== 1) {
     throw new Error(`velt doc wrote schemaVersion ${doc.schemaVersion}; src/lib/std-api.ts reads version 1`);
 }
 
-// One line per module keeps diffs readable without the 7 MB of indentation.
+// `velt doc` lists every file of std. A program imports only the modules (a folder's index.velt,
+// outside lang/); the other files stay when one of those hands on what they declare, since its page
+// shows the declaration.
+const isModule = (m) => /(^|\/)index\.velt$/.test(m.file) && !m.module.startsWith('std/lang/');
+const kept = new Set(doc.modules.filter(isModule).map((m) => m.module));
+for (const m of doc.modules.filter(isModule)) {
+    for (const e of m.exports) {
+        if (e.reexportedFrom) kept.add(e.reexportedFrom.module);
+    }
+}
+const all = doc.modules.length;
+doc.modules = doc.modules.filter((m) => kept.has(m.module));
+
+// One line per module keeps diffs readable without the indentation.
 const lines = doc.modules.map((m) => JSON.stringify(m));
 writeFileSync(
     out,
     `{"schemaVersion":${doc.schemaVersion},"title":${JSON.stringify(doc.title)},"generator":${JSON.stringify(version)},"modules":[\n${lines.join(',\n')}\n]}\n`,
 );
-console.log(`${out}: ${doc.modules.length} modules from ${version}`);
+console.log(`${out}: ${doc.modules.length} of ${all} files of std from ${version}`);
