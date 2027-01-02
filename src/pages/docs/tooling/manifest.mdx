@@ -344,8 +344,8 @@ workers: {
 },
 ```
 
-Where the module variables live when a handler runs on every worker, as an
-[HTTP server](/docs/packages/http-server/)'s does ([Tasks and shared state](/docs/book/workers/#handlers-on-every-core)).
+Where the module variables live when a program gives each worker its own copy of a handler with
+`installOnWorkers` ([Tasks and shared state](/docs/book/workers/#handlers-on-every-core)).
 Only the root package's applies.
 
 - `process`: files whose variables stay one for the whole process, as in Node. Handlers take turns on

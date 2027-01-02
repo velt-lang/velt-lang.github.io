@@ -19,36 +19,13 @@ modules, with tests.
 
 ## Setting up
 
-The HTTP server is a package, not part of the standard library. Start a project and add it to
-`package.velt`'s `dependencies`:
+The HTTP server is a package, not part of the standard library. Start a project and add it:
 
 ```sh
 velt new todo
 cd todo
+velt add velt/net/http/server
 ```
-
-```ts ignore title="package.velt"
-import type { Package } from "velt/package";
-
-export const pkg: Package = {
-  name: "todo",
-  version: "0.1.0",
-  velt: "0.6",
-  dependencies: {
-    "velt/net/http/server": {
-      git: "https://github.com/velt-lang/velt",
-      tag: "v0.7.0", // the release of your velt (`velt --version`)
-      path: "packages/http-server",
-    },
-  },
-};
-```
-
-There is no public package registry yet, so the package comes straight from the Velt repository
-([git dependencies](/docs/tooling/packages/#git-dependencies)). `velt install`, or the first
-`velt run`, fetches it and records the commit in `velt.lock.json`. With a checkout of the
-repository, `velt add velt/net/http/server --path ../velt/packages/http-server` writes a path dependency
-instead. `velt new todo --template api` writes the git dependency for you.
 
 ## Hello, HTTP
 
@@ -218,7 +195,7 @@ What to notice:
   lives in `shared(new Mutex<Store>(...))`, and `store.with((s) => …)` locks it for the duration
   of the callback. Keep the work inside `with` short and synchronous; the callback can't `await`.
   (A `let` at the top level of the program is module state, which handlers may change, as in
-  Node: [module state](/docs/reference/variables/#module-state).)
+  Node, one at a time: [module state](/docs/reference/variables/#module-state).)
 - **State lives in values.** The store is created by `startServer` and captured by the handler,
   so each server, a test's included, has its own. That is also what lets
   [`velt dev`](/docs/book/hot-reload/) hot-swap the handler's code while the store keeps its
@@ -299,8 +276,8 @@ $ curl -k --http2 -s -o /dev/null -w '%{http_version}\n' https://localhost:8443/
 2
 ```
 
-Without TLS the server also takes HTTP/2 from a client that starts with it
-(`curl --http2-prior-knowledge`); `http2: false` turns HTTP/2 off. [`fetch`](/docs/std/net/http/)
+Without TLS a server speaks HTTP/1.1, which is all a browser asks of it. Add `http2: true` if a proxy
+in front of it talks HTTP/2. [`fetch`](/docs/std/net/http/)
 speaks `http://` and `https://` (trusting Mozilla's root certificates plus the PEM CAs you pass
 in `ca`), and uses HTTP/2 when the server offers it.
 
@@ -339,7 +316,8 @@ await serve({ port: 8080 }, (req: Request) => {
 ## Stopping and reloading
 
 `server.close()` stops accepting connections, lets in-flight requests finish and closes idle
-ones; `await server.shutdown()` also waits for them. Under
+ones; `await server.shutdown()` also waits for them. Work that should stop with its request, because
+the client left or the server closes, takes `req.signal`: `fetch(url, { signal: req.signal })`. Under
 [`velt dev`](/docs/book/hot-reload/), a change to a handler's code is swapped into the running
 server, and a change that needs a restart lets in-flight requests finish first; the listening
 socket stays open, so no request is refused.

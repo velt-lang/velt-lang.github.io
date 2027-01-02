@@ -10,7 +10,7 @@ navTitle: "HTTP server"
 # velt/net/http/server
 
 An HTTP server written in Velt on [velt/net](/docs/std/net/)'s TCP and TLS streams: HTTP/1.1
-keep-alive and pipelining, HTTP/2 (h2c with prior knowledge, or ALPN over TLS), HTTPS, response
+keep-alive and pipelining, HTTPS, HTTP/2, response
 streaming with backpressure, files with conditional and `Range` requests, graceful stops (also
 under `velt dev`) and WebSockets. Handlers take the global [`Request`](/docs/std/net/http/) and
 return the global [`Response`](/docs/std/net/http/), the classes `fetch` uses, as in Deno and
@@ -33,33 +33,12 @@ of it, see the [`velt/net/http/router`](/docs/packages/web/) reference package.
 
 ## Adding it to a program
 
-There is no public package registry yet. `velt new --template api` (or `--template websocket`)
-starts a project that depends on `velt/net/http/server` from the Velt repository on GitHub, pinned to the
-release tag of the `velt` that made it. In an existing project, add the same dependency to
-`package.velt`:
-
-```ts ignore title="package.velt"
-import type { Package } from "velt/package";
-
-export const pkg: Package = {
-  name: "app",
-  version: "0.1.0",
-  dependencies: {
-    "velt/net/http/server": {
-      git: "https://github.com/velt-lang/velt",
-      branch: "main", // or tag: "v<release>", as velt new writes it
-      path: "packages/http-server",
-    },
-    // Or a local checkout of the repository:
-    // "velt/net/http/server": { path: "../velt/packages/http-server" },
-  },
-};
+```sh
+velt add velt/net/http/server
 ```
 
-`velt install` (or the first `velt run`) fetches the commit and records it in `velt.lock.json`
-([git dependencies](/docs/tooling/packages/#git-dependencies)). The package is Velt code only,
-so it needs no Rust toolchain. Import it as `"velt/net/http/server"`, and its WebSocket half as
-`"velt/net/http/server/websocket"`.
+`velt new --template api` (or `--template websocket`) starts a project that has it. The package is
+Velt code only. Its WebSocket half is imported as `"velt/net/http/server/websocket"`.
 
 ## A first server
 
@@ -101,14 +80,18 @@ Promise<Response>): Promise<HttpServer>`.
 | `port` | (required) | `0` picks a free port; `server.port` is the real one |
 | `host` | `"127.0.0.1"` | `"0.0.0.0"` listens on every interface |
 | `tls` | none | `{ cert, key }` in PEM, optional `alpn`: [HTTPS](#https-and-http2) |
-| `http2` | `true` | serve [HTTP/2](#https-and-http2) as well |
+| `http2` | `true` with `tls`, else `false` | serve [HTTP/2](#https-and-http2) as well |
 | `maxConcurrentStreams` | 128 | HTTP/2 requests of one connection whose handlers run at once |
 | `maxHeadSize` | 16 KiB | a larger request head gets 431 |
 | `maxHeaders` | 100 | more headers get 431 |
 | `maxBodySize` | 8 MiB | a larger body gets 413 |
+| `maxConnections` | no limit | connections open at once, idle ones and WebSockets included; one more is closed |
 | `idleTimeout` | 5000 ms | how long a connection waits for its next request (Node's `keepAliveTimeout`) |
 | `headersTimeout` | 60000 ms | the most a request head may take from its first byte (408 after) |
 | `requestTimeout` | 300000 ms | the most a body may take from its head (408 after) |
+| `writeTimeout` | 60000 ms | how long a client may take nothing of what was sent before its connection is closed; `0` waits for ever |
+| `webSocketPingInterval` | 30000 ms | a silent [WebSocket](#websockets) client is pinged this often; `0` never |
+| `webSocketIdleTimeout` | 120000 ms | a WebSocket client silent for so long is closed; `0` never |
 
 A `serve` that fails (an address in use, a TLS certificate or key that does not parse) throws
 `IoError`.
@@ -132,9 +115,15 @@ A `serve` that fails (an address in use, a TLS certificate or key that does not 
 
 ### State shared by requests
 
-Handlers run on several threads at once. A top-level `let` or a new object (`new Map()`, `[]`)
+Each connection is served by a task of its own, and the connections are spread over the cores. A
+connection moves to another core when its own is busy with a long computation, so `currentWorker()`
+can give another number after an `await`.
+
+So handlers run on several threads at once. A top-level `let` or a new object (`new Map()`, `[]`)
 of a script that the handler changes is module state, as in Node: every request sees and updates
-the same one ([module state](/docs/reference/modules/#scripts-top-level-statements)):
+the same one ([module state](/docs/reference/modules/#scripts-top-level-statements)). Handlers take
+turns on it, so keep it off the path of a server that should use every core
+([Writing fast handlers](#writing-fast-handlers)):
 
 ```ts
 import { serve } from "velt/net/http/server";
@@ -151,8 +140,8 @@ A variable local to a function is different: each request gets its own copy of w
 captured, so a handler (and the callbacks it reaches) must not change such a variable.
 `(req) => { count++; … }` inside a function is a compile error at the `serve` call, with the
 `shared(...)` fix, as for any library function that runs a callback on other threads
-([Async](/docs/reference/async/#tasks)). Changing an object's fields through a captured variable
-changes that request's copy, not the caller's object. A captured resource (`[Symbol.dispose]`)
+([Async](/docs/reference/async/#tasks)). Changing a captured object (`c.n++`, `c.handle(req)`) is
+the same error. Use `shared(...)`, an `Atomic` or a `Mutex` for what requests share. A captured resource (`[Symbol.dispose]`)
 needs a `clone()`, or capture it as `shared(new Mutex(…))`.
 
 That includes a variable assigned by a sync callback the handler calls: a function value stored
@@ -205,6 +194,12 @@ lazily: a handler pays only for what it reads.
   or chunk by chunk with `for await (const chunk of req.body)` (a `BodyStream`, `null` for a
   request without a body), so an upload need not be held in memory. A body is read once; a read
   that fails (the client went away) throws `IoError`.
+- A body the client didn't send right is answered 400, 408 or 413 when the handler lets the error
+  through.
+- `req.signal` is aborted when the client goes away or the server closes. Pass it to the work done for
+  the request (`fetch(url, { signal: req.signal })`) so that it stops too. A client that closes its
+  sending side counts as gone, as in Node. A handler that neither asks for `req.signal` nor streams
+  isn't told, and runs to its end.
 - A `Request` is valid until its handler settles: what the handler read stays readable, but
   reading something new afterwards (in a streamed body or a spawned task) stops the program with
   a clear error. Read what outlives the handler first (`const url = req.url`).
@@ -338,21 +333,22 @@ const server = await serve(
 console.log(`listening on https://localhost:${server.port}`);
 ```
 
-HTTP/2 (RFC 9113) is on by default, with the same handlers:
+HTTP/2 (RFC 9113) runs the same handlers:
 
-- **Over TLS** when the client chooses it with ALPN: the listener offers `h2` and `http/1.1`,
+- **With `tls`** it is on, and used when the client chooses it with ALPN: the listener offers `h2` and `http/1.1`,
   unless `tls.alpn` names the protocols. Browsers, `curl` and Velt's own `fetch` pick `h2`.
-- **Over plain TCP** when the connection starts with the HTTP/2 preface (h2c with prior
-  knowledge: `curl --http2-prior-knowledge`). A request with `Upgrade: h2c` is answered over
-  HTTP/1.1: RFC 9113 deprecates that upgrade, and browsers use HTTP/2 only over TLS.
-- `http2: false` turns it off; `maxConcurrentStreams` (128) is the number of requests of one
+- **Without `tls`** it is off. Browsers never use it there, but a proxy in front of the server may:
+  `http2: true` serves the clients that start with it (`curl --http2-prior-knowledge`). Without the
+  option such a client gets a 400, and the server prints once why.
+- `http2: false` turns it off with `tls` too. A program whose calls all show that they don't use
+  HTTP/2 is built without it, and is smaller; `maxConcurrentStreams` (128) is the number of requests of one
   connection whose handlers run at once.
 
 What differs from HTTP/1.1 for a handler: requests of one connection run at once (a later one
 does not wait for an earlier response); header names arrive in lowercase, and `host` is the
 request's `:authority` when no `host` header came; `cookie` fields, which HTTP/2 clients may
 send one per cookie, read joined with `; `; bodies have flow control both ways; a client that
-resets its stream makes the next write to it throw `IoError`. Header names a response may not
+resets its stream makes the next write to it throw `ClientGoneError`. Header names a response may not
 have over HTTP/2 (`Connection`, `Keep-Alive`, `Transfer-Encoding`, `Upgrade`) are not sent.
 Server push is not offered.
 
@@ -437,6 +433,10 @@ const server = await serve({ port: 8080 }, async (req: Request): Promise<Respons
 console.log(`listening on ${server.port}`);
 ```
 
+A client that disappears without a word (a closed laptop) is pinged every 30 seconds and closed with
+the code 1001 after two minutes of silence; its `receive` then gives `null`. The options
+[`webSocketPingInterval` and `webSocketIdleTimeout`](#serveopts-handler) change that.
+
 `velt new --template websocket` starts a project with a chat server like this one, a client and
 tests.
 
@@ -486,7 +486,8 @@ connections can be upgraded (WebSockets over HTTP/2 use the extended CONNECT, wh
 
 - `close()` stops accepting, lets in-flight requests finish and closes idle connections. Once
   the last request finished, the handler closure is dropped, so values it captured are released
-  (their `[Symbol.dispose]()` runs). Closing again does nothing.
+  (their `[Symbol.dispose]()` runs). Closing again does nothing. A stream that never ends keeps the
+  server waiting: let it listen to `req.signal`, which `close()` aborts.
 - `await server.shutdown()` does the same and resolves only after that (it consumes the
   `HttpServer`). A program that exits right after `close()` may exit before the handler is
   dropped.
@@ -542,7 +543,7 @@ server.close();
 
 `serveHttp(opts: HttpServeOptions, handler: (req: HttpRequest, res: HttpResponse) =>
 Promise<void>): Promise<HttpServer>` takes the [same options](#serveopts-handler).
-One task serves each connection; requests on one HTTP/1.1 connection are answered in order.
+Requests on one HTTP/1.1 connection are answered in order.
 
 - Requests are framed strictly as RFC 9112 says, so that a proxy in front of the server cannot
   find other request boundaries than it does (request smuggling): two `Content-Length` headers,
@@ -552,6 +553,8 @@ One task serves each connection; requests on one HTTP/1.1 connection are answere
   for up to 2 s, so it gets the response.
 - The handler runs once a request's head has arrived; a body it does not read is skipped before
   the connection's next request.
+- A request target is a path, `http://host/path` (whose host then counts), `*` for `OPTIONS` or
+  `host:port` for `CONNECT`. Anything else gets 400, and so does one with a `#` or a byte past ASCII.
 - A request whose `Host` holds `/`, `?`, `#`, `\`, `@` or a space gets 400 over HTTP/1.1;
   over HTTP/2 such a `host` field or `:authority` resets the stream.
 - A handler that throws gets a 500 (the error is printed to stderr); one that returns without
@@ -591,13 +594,16 @@ Valid while the handler runs: the server reads the next request into the same bu
 - `stream(type = "text/plain; charset=utf-8"): Promise<HttpStream>`: the head, then the body
   piece by piece with `await s.write(data)` (a `string`, `u8[]` or `Uint8Array`) and
   `await s.end()`. `write` resolves at once unless more than 64 KiB are still to be sent, so a
-  fast producer waits for a slow client. A write to a client that went away throws `IoError`.
+  fast producer waits for a slow client. A write to a client that went away throws `ClientGoneError`
+  (an `IoError`, from `velt/net/http`), which ends the loop that writes. You needn't catch it: it ends
+  only the task it leaves, without a report.
 - `sendStream(body: BodyStream, type = "text/html; charset=utf-8", length?)`: streams a
   `BodyStream`, such as `renderToStream` of [velt/jsx](/docs/std/jsx/) returns. With `length` (a
   file's size) the body goes out with that `Content-Length` instead of chunks; a source that
   ends short of it or runs past it cuts the response off.
 - `sse(): Promise<EventStream>`: Server-Sent Events. `send(data, event?, id?)` writes an event,
-  `comment(text?)` a keep-alive line, `end()` ends the stream.
+  `comment(text?)` a keep-alive line, `end()` ends the stream. A line break in `event` or `id` throws
+  a `TypeError`.
 - `signal(): AbortSignal`: aborted when the client can no longer be written to or the server
   closes; pass it to the work done for the request (`fetch(url, { signal })`).
 - `addTrailers(trailers: [string, string][])`: fields sent after the body (gRPC's
@@ -629,10 +635,8 @@ console.log(`proxying on ${server.port}`);
 ## Writing fast handlers
 
 Keep module state off the request path. Module state (a module-level `let`, and a module
-constant whose value is not a literal) is guarded by one process-wide lock, and a task that
-touched it once takes that lock at the start of every later poll. One task serves a connection
-for its whole life, so a handler that touches module state makes its connection take the lock for
-every request after that, and the connections then run one at a time. Compare paths with string
+constant whose value is not a literal) is guarded by one process-wide lock, so handlers that touch it
+run one at a time. Compare paths with string
 literals (`req.pathIs("/json")`), build data per request, and keep shared mutable state in a
 `shared(new Mutex(...))` the handler captures.
 

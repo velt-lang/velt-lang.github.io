@@ -189,6 +189,10 @@ console.log(hits.with((h) => h.count)); // 6
 package the program lists in `allowNative`; a package in a local directory will do
 ([Packages with native code](/docs/book/native-packages/)).
 
+**In a package with native code,** `OutPtr<T>` is `Out<Ptr<T> | null>`, started with `null`. A Rust crate
+exports plain C functions, which the package declares with `declare c` too: `native: { path: … }` and
+`declare function` are gone ([Rust crates](/docs/book/native-packages/#rust-crates)).
+
 ## Same program, different result
 
 These build as before and behave differently. Most of them now do what Node does.
@@ -207,6 +211,7 @@ These build as before and behave differently. Most of them now do what Node does
 | `Math.sqrt(x)` of an `f32` | an `f64` | an `f32`. Write `Math.sqrt(x as number)` for the full precision |
 | `fetch` with `HTTPS_PROXY` set | connects directly | uses the proxy. `NO_PROXY=*` turns that off |
 | `startTls` | needs `verify: false` and checks nothing | checks the server's certificate. Take `verify: false` out, and give `serverName` |
+| an HTTP server without `tls`, asked in HTTP/2 | answers | answers 400. Add `http2: true` if a proxy in front of it speaks HTTP/2 |
 | `velt test --filter x` where nothing matches | exit code 0 | exit code 5, or 0 with `--pass-with-no-tests` |
 
 ## Settings with new names

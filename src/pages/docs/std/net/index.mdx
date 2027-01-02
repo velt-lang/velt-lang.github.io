@@ -18,8 +18,11 @@ Its submodules: [`velt/net/http`](/docs/std/net/http/) (`fetch` and the web type
 [`velt/net/websocket`](/docs/std/net/websocket/), [`velt/net/dns`](/docs/std/net/dns/),
 [`velt/net/udp`](/docs/std/net/udp/) and [`velt/net/url`](/docs/std/net/url/).
 
-- `listen(addr: "host:port"): Promise<TcpListener>`: port 0 picks a free port. The listen
-  backlog is the OS maximum (a burst of connects waits to be accepted).
+- `listen(addr: "host:port", opts?: ListenOptions): Promise<TcpListener>`: port 0 picks a free port.
+  The listen backlog is the OS maximum (a burst of connects waits to be accepted). With
+  `reusePort: true` several listeners of one user may have the same port, and on Linux each gets its
+  share of the connections (`reusePortSpreads()` says whether they do); `exclusive: true` beside it
+  makes the first one fail with `EADDRINUSE` when the port is taken.
   `connect(addr): Promise<TcpStream>`.
 - `TcpListener { port: number }`: `accept(): Promise<TcpStream>` (TCP_NODELAY on), `close()`
   (an `accept` still waiting then fails with `EBADF`).
@@ -61,16 +64,16 @@ Its submodules: [`velt/net/http`](/docs/std/net/http/) (`fetch` and the web type
   - `shutdown()`: half-close, after every byte written or queued before it (a TLS stream then
     sends its close_notify). `halfClose(): Promise<void>` is the same as a promise, as
     [`ByteStream`](#tls-over-an-open-stream) has it.
-  - `abort()`: fails the operations in flight (a `write` to a peer that stopped reading would
-    otherwise never finish) and every later one. The handle stays open until `close()`.
+  - `abort()`: drops what is still to be sent and fails the operations in flight (a `write` that
+    waits fails with `ECONNRESET`) and every later one. The handle stays open until `close()`.
   - `readableWithin(ms, signal?: AbortSignal): Promise<bool>`: `readable()` with a limit: true
     once a `tryRead` may find something, false when `ms` milliseconds passed first or `signal` was
     aborted. One wait in the runtime, so nothing is left behind (a `Promise.race` of `readable()`
     and a timer leaves the losing wait running): a server waiting for each idle connection's next
     request.
   - `peerAddr(): string`, `close()`: releases the handle; a read or `readable()` still waiting
-    then fails with `EBADF` (no code can read what it would bring), a write in flight goes on,
-    and so do bytes queued with `writeLater` (`await drained()` first to know they were sent).
+    then fails with `EBADF` (no code can read what it would bring), what was written or
+    queued still goes out, and a `write` that waits succeeds once it has.
 - `connectTls(addr, opts?: TlsConnectOptions { serverName?; ca?; alpn?: string[] }):
   Promise<TcpStream>`: a TLS connection, resolved once the handshake is done. The certificate is
   checked for the host in `addr` (or `serverName`) against the built-in roots plus the PEM

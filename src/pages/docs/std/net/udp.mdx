@@ -16,7 +16,7 @@ and is released by `close()`.
 - `UdpSocket { port: number }`:
   - `sendTo(data: u8[], addr): Promise<i64>`, `sendTextTo(text, addr)`
   - `recvFrom(max = 0): Promise<Datagram>`
-  - `setBroadcast(on)`, `close()`
+  - `setBroadcast(on)`, `close()` (a `recvFrom` still waiting fails with `EBADF`)
 - `Datagram { data: u8[]; addr }`: `addr` is the sender's `"ip:port"`; `text()` decodes the
   payload as UTF-8.
 

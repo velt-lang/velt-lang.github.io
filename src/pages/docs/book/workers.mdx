@@ -1,6 +1,6 @@
 ---
 title: "Tasks and shared state"
-description: "What a spawned task gets, how a change made in one task reaches another, and how the handlers of a server run on every core."
+description: "What a spawned task gets, how a change made in one task reaches another, and how to give every core its own copy of a handler."
 layout: "docs"
 category: "The book"
 order: 85
@@ -140,8 +140,9 @@ Tasks take turns on such variables, so code that uses them runs on one core at a
 
 A server wants its handler on every core, without taking turns. `installOnWorkers` gives each
 **worker**, a thread that runs tasks, its own copy of a value and of the program's module variables.
-That is how Node's worker threads work, except that your files run only once. The
-[HTTP server](/docs/packages/http-server/) does this for you; in a server of your own:
+That is how Node's worker threads work, except that your files run only once. It is for a server or a
+job queue of your own: the [HTTP server](/docs/packages/http-server/#state-shared-by-requests) runs its
+handlers on every core, but keeps module variables shared, as above.
 
 ```ts
 import { installOnWorkers, workerCount } from "velt/task";

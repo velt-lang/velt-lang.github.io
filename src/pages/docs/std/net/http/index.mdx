@@ -62,7 +62,7 @@ error: check `res.ok`. `fetch` rejects when there is no response:
 
 | Field | Type | |
 |---|---|---|
-| `method` | `string` | default `"GET"`; `get`, `post`, `put`, `delete`, `head` and `options` are uppercased |
+| `method` | `string` | default `"GET"`; `get`, `post`, `put`, `delete`, `head` and `options` are uppercased; `CONNECT`, `TRACE`, `TRACK` and what is no token throw |
 | `headers` | `Headers \| Record<string, string>` | an object literal works: `{ "content-type": "text/csv" }` |
 | `body` | `string \| Uint8Array \| ArrayBuffer \| DataView \| u8[] \| URLSearchParams \| ReadableStream<Uint8Array>` (any typed array) | a string sets `content-type: text/plain;charset=UTF-8` and form fields `application/x-www-form-urlencoded;charset=UTF-8`, unless one is set |
 | `redirect` | `"follow" \| "error" \| "manual"` | default `"follow"` (at most 20); `"manual"` returns the 3xx response |
@@ -366,11 +366,15 @@ one): it accepts connections with [`velt/net`](/docs/std/net/), speaks HTTP/2 wi
   with `new Request`), for what is the server's own (a connection to upgrade, the client's
   address).
 - `responseParts(res): ResponseParts`: a response's `status`, `headers` (`[name, value, …]`,
-  lowercase names), the `type` its body implies (written unless `headers` names a
+  lowercase names; `null` for none), the `type` its body implies (written unless `headers` names a
   `content-type`), and its body as the response holds it (`kind: BodyKind`: `None`, `Text`
-  (`text`), `Bytes` (`bytes`) or `Stream` (`stream`)), with no copy. A streamed body is used up,
+  (`text`), `Bytes` (`bytes`, else `null`) or `Stream` (`stream`)), with no copy. A streamed body is used up,
   as sending it does in JS (`IoError` "EINVAL" if it was read already); a fetched body arrives
   decoded, so its `content-encoding` is not among the headers.
+- `new RequestController(stopped)`: makes one request's `signal`. `abort()`, or the server's own
+  signal `stopped`, aborts it, until `end()` says that the request is over.
+- `ClientGoneError` (an `IoError`) is what a write to a client that left throws, and `BodyTooLarge`
+  what reading a body over the limit does. Uncaught in a spawned task, they end only that task.
 - `switchingProtocols(headers?): Response`: a `101 Switching Protocols` for an upgrade (the
   `Response` constructor takes 200-599).
 - `statusText(status): string`: the reason phrase, as Node's `http.STATUS_CODES` has it (`Not
