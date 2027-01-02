@@ -27,13 +27,12 @@ if (doc.schemaVersion !== 1) {
     throw new Error(`velt doc wrote schemaVersion ${doc.schemaVersion}; src/lib/std-api.ts reads version 1`);
 }
 
-// `velt doc` lists every file of std. A program imports only the modules (a folder's index.velt,
-// outside lang/); the other files stay when one of those hands on what they declare, since its page
-// shows the declaration.
-// Globals with a page of their own (GUIDE_SLUG in src/lib/std-api.ts) are in lang/ too.
+// `velt doc` lists every file of std, and marks the ones no program imports `internal`. The pages are
+// the importable modules (a folder's index.velt); an internal file stays when one of those hands on
+// what it declares, since that page shows the declaration.
+// Globals with a page of their own (GUIDE_SLUG in src/lib/std-api.ts) are internal files too.
 const globals = ['std/lang/symbol', 'std/lang/typed_array'];
-const isModule = (m) =>
-    /(^|\/)index\.velt$/.test(m.file) && (!m.module.startsWith('std/lang/') || globals.includes(m.module));
+const isModule = (m) => (/(^|\/)index\.velt$/.test(m.file) && !m.internal) || globals.includes(m.module);
 const kept = new Set(doc.modules.filter(isModule).map((m) => m.module));
 for (const m of doc.modules.filter(isModule)) {
     for (const e of m.exports) {

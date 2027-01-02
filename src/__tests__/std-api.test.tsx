@@ -85,7 +85,7 @@ describe('the snapshot', () => {
     it('lists exports grouped by kind and counts doc coverage', () => {
         const kinds = visibleExports(apiModule('net/http')!).map((e) => e.kind);
         expect(kinds.indexOf('function')).toBeLessThan(kinds.indexOf('class'));
-        expect(kinds.lastIndexOf('function')).toBeLessThan(kinds.indexOf('struct'));
+        expect(kinds.lastIndexOf('class')).toBeLessThan(kinds.indexOf('type'));
         const c = coverage(apiModule('net/http')!);
         expect(c.specifier).toBe('velt/net/http');
         expect(c.exports).toBe(apiModule('net/http')!.exports.filter((e) => e.kind !== 'extend' && e.kind !== 're-export').length);
@@ -161,10 +161,10 @@ describe('backlinks and hover cards', () => {
         const http = apiModule('net/http')!;
         const cards = moduleCards(http);
         const init = cards.RequestInit;
-        expect(init.kind).toBe('struct');
-        expect(init.color).toBe('#A592FF');
+        expect(init.kind).toBe('type');
+        expect(init.color).toBe('#FF9F5A');
         expect(init.module).toBe('velt/net/http');
-        expect(init.decl.map((t) => t[1]).join('')).toMatch(/^struct RequestInit \{\n {2}method\?: string;\n {2}headers\?: HeadersInit;/);
+        expect(init.decl.map((t) => t[1]).join('')).toMatch(/^type RequestInit = \{ method\?: string; headers\?: HeadersInit;/);
         expect(init.decl.find((t) => t[1] === 'HeadersInit')?.[2]).toBe('/docs/api/net/http/#HeadersInit');
         expect(init.usedBy).toContain('fetch');
         expect(Object.keys(cards)).toHaveLength(http.exports.length);
