@@ -282,9 +282,9 @@ console.log(MISS.value, a === MISS, EMPTY.length);   // 7 true 1
   the module lock while it waits (the `Mutex`'s holder never needs it, see above). A
   `const X = new Atomic<T>(literal)` is not module state: it takes no lock and costs no runtime
   call ([velt/sync](/docs/std/sync/)).
-- `velt dev`: code swapped into a running program starts its module state over, as after a
-  restart ([hot reload](/docs/tooling/dev/)). A `const X = new Atomic<T>(literal)` keeps its
-  value (a new one if the edit changes its type).
+- `velt dev`: module state keeps its values when code is swapped in, unless the edit changes a
+  module-level declaration ([hot reload](/docs/tooling/dev/)). A `const X = new Atomic<T>(literal)`
+  keeps its value then too (a new one if the edit changes its type).
 
 ```ts error
 let a = b + 1;                          // error: `b` is read before its initializer runs

@@ -447,12 +447,24 @@ wins, in the order written:
 | `wasm` | both WebAssembly targets |
 | `wasi` | `wasm32-wasip1` |
 | `js` | `wasm32-unknown-unknown`, a module run by JavaScript (a browser, Node) |
+| `development` | every build but one with `--release`: `velt dev`, `run`, `test`, `check` and a plain `velt build` |
 | `default` | every build: it comes last |
 
 A build no variant applies to is an error at the import
 (`` `#transport` of package `net-kit` has no variant for this build ``), so a map without
 `default` names every target the package supports. A plain string
 (`"#config": "./src/config.velt"`) is one file for every build.
+
+`development` is for what only developers need, such as an inspector or long error texts. It holds for
+a program's packages too, each by its own `package.velt`. Put it first, as the first condition that
+holds wins:
+
+```ts ignore
+imports: { "#inspector": { development: "./src/inspector.velt", default: "./src/empty.velt" } },
+```
+
+`velt check` looks at the development file. The other one is compiled by `velt build --release`, so let
+CI make that build.
 
 - A `#name` resolves only in the package that defines it: the package's own modules import
   it; neither its dependencies nor the packages that depend on it can. Variants are files of

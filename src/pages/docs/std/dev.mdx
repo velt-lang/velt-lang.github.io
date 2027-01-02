@@ -55,3 +55,42 @@ if (stop != null) {
   drained();
 }
 ```
+
+## After a swap
+
+For a library that keeps functions of the program, such as a user interface that holds components and
+draws them again and again:
+
+- `swaps(): number` is how many times `velt dev` has swapped functions into the running program.
+- `onSwap(wake)` calls a function after each swap, to wake a program that sleeps. It runs on another
+  thread and may capture nothing.
+- `outdated(f, since?): bool` says whether `f`, or a function that `f` made, still runs old code. That
+  happens when a save changed what it captures; then make it anew.
+
+Compare `swaps()` with the last number before each round, ask all kept functions, then make anew those
+that said yes:
+
+```ts
+import { outdated, swaps } from "velt/dev";
+
+function view(title: string): () => string {
+  return () => `page ${title}`;
+}
+
+let draw = view("home");
+let seen = swaps();
+
+function frame(): string {
+  if (swaps() != seen) {
+    if (outdated(draw)) {
+      draw = view("home");
+    }
+    seen = swaps();
+  }
+  return draw();
+}
+
+console.log(frame()); // page home
+```
+
+Outside `velt dev`, `swaps()` is always 0 and `outdated` always `false`.

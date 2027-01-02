@@ -164,6 +164,17 @@ Import aliases, like TypeScript's `compilerOptions.paths`, replace long `../../`
 - Targets must stay inside the package (no `..`, not absolute).
 - Each package's aliases apply to its own modules only.
 
+## `imports`
+
+```ts ignore
+imports: {
+  "#transport": { js: "./src/transport/js.velt", default: "./src/transport/native.velt" },
+},
+```
+
+One name for several files, chosen by what the build is for: the operating system, WebAssembly, or a
+release ([conditional imports](/docs/reference/modules/#conditional-imports)).
+
 ## `jsx`
 
 ```ts ignore
