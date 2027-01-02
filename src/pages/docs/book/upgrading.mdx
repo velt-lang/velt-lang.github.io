@@ -1,0 +1,229 @@
+---
+title: "Upgrading from 0.6"
+description: "Move a project from Velt 0.6 to 0.7: install the release, run velt update, rename the packages, and mend what the compiler names."
+layout: "docs"
+category: "The book"
+order: 150
+navTitle: "Upgrading from 0.6"
+---
+
+# Upgrading from 0.6
+
+A project that says `velt: "0.6"` keeps building with 0.6, also after you install 0.7. Move it
+when it suits you, one project at a time.
+
+## The steps
+
+1. **Install 0.7** beside 0.6:
+
+   ```sh
+   velt toolchain install 0.7
+   ```
+
+2. **Move the project.** In its directory:
+
+   ```sh
+   velt +0.7 update
+   ```
+
+   This raises the `velt` field in `package.velt` (or `velt.workspace.velt`), moves Velt's own
+   packages to the new release, and writes `velt.lock.json`. If something can't be installed,
+   `package.velt` is put back as it was. A dependency on a branch, a commit or a path stays as
+   it is.
+
+3. **Rename the packages** the program uses ([below](#packages-have-new-names)).
+
+4. **Rewrite the promises** that name their errors, if there are any
+   ([below](#errors)), then run the checks:
+
+   ```sh
+   velt check
+   velt test
+   ```
+
+   The compiler names each place that has to change and what to write there. What it can't tell
+   you is under [Same program, different result](#same-program-different-result): read that list
+   once.
+
+`velt --version` in the project's directory says which version runs, and
+[`velt toolchain which`](/docs/tooling/cli/#velt-toolchain) says why. To go back, undo the change
+to `package.velt` and `velt.lock.json`.
+
+## Packages have new names
+
+An official package is imported by the name it is installed by. `velt update` names the entries
+of `dependencies` that have a new name:
+
+| 0.6 | 0.7 |
+|---|---|
+| `http-server` | `velt/net/http/server` |
+| `web` | `velt/net/http/router` |
+| `sqlite`, `postgres`, `redis` | `velt/db/sqlite`, `velt/db/postgres`, `velt/db/redis` |
+| `cloudflare`, `host-cloudflare` | `velt/cloudflare`, `velt/cloudflare/host` |
+
+Write the new name in `package.velt` and in the imports, then run `velt update` again, which
+moves the entry to the new release:
+
+```ts ignore title="package.velt"
+dependencies: {
+  "velt/net/http/server": {            // was "http-server"
+    git: "https://github.com/velt-lang/velt",
+    tag: "v0.6.0",                     // velt update writes the new tag
+    path: "packages/http-server",
+  },
+},
+```
+
+```ts ignore
+import { serve } from "http-server";            // 0.6
+import { serve } from "velt/net/http/server";   // 0.7
+```
+
+The database packages have moved to [a repository of their own](https://github.com/velt-lang/db).
+Take their old entry out of `package.velt` and add the new one:
+
+```sh
+velt remove sqlite
+velt add velt/db/sqlite
+```
+
+`allowNative` takes the new name too: `allowNative: ["velt/db/sqlite"]`.
+
+## Errors
+
+Every error is an `Error`, and no type says which errors a function throws. In a `catch`, test
+for the class before you read its fields:
+
+```ts
+class HttpError extends Error {
+  constructor(public status: number) {
+    super(`http ${status}`);
+  }
+}
+
+async function load(id: number): Promise<string> {
+  if (id > 1) throw new HttpError(404);
+  return "page";
+}
+
+try {
+  console.log(await load(1)); // page
+  await load(2);
+} catch (e) {
+  if (e instanceof HttpError) {
+    console.log("status", e.status); // status 404
+  } else {
+    throw e;
+  }
+}
+```
+
+| 0.6 | 0.7 |
+|---|---|
+| `Promise<T, E>`, `Generator<T, E>`, `TaskScope<T, E>` | `Promise<T>`, `Generator<T>`, `TaskScope<T>` |
+| `throw "busy"` | `throw new Error("busy")` |
+| `catch (e) { e.status }` | `if (e instanceof HttpError) { e.status }` |
+| `catch (e) { if (e === "busy") … }` | `catch (e: unknown)`, which gives the thrown value as it is |
+
+The types with an error in them still build in 0.7, with a warning. A program in the Velt
+repository rewrites them in your project. Commit first, then:
+
+```sh
+git clone --depth 1 https://github.com/velt-lang/velt
+velt run velt/scripts/promise-errors/main.velt -- src tests
+velt fmt && velt check
+```
+
+The rules are in [Error handling](/docs/book/errors/).
+
+## What the compiler now refuses
+
+**A struct doesn't change.** Replace it as a whole, or make it a `class` if it has to change in
+place. The form `Vec2 { x: 1, y: 2 }` is gone: write the literal where the type is known.
+
+```ts
+struct Vec2 { x: number; y: number }
+
+let v: Vec2 = { x: 1, y: 2 };
+v = { ...v, x: 5 };
+console.log(v.x, v.y); // 5 2
+```
+
+**`readonly T[]` is a type of its own.** It can't go where a `T[]` is expected. Write
+`readonly` in the function that only reads, or copy the array:
+
+```ts
+function total(xs: readonly number[]): number {
+  return xs.reduce((a, b) => a + b, 0);
+}
+
+const fixed: readonly number[] = [3, 1, 2];
+const sorted = [...fixed].sort((a, b) => a - b);
+console.log(total(fixed), sorted); // 6 [ 1, 2, 3 ]
+```
+
+**`keys()`, `values()` and `entries()` of a `Map` or `Set` are iterators**, as in JavaScript.
+Spread them for an array:
+
+```ts
+const stock = new Map([["tea", 2], ["milk", 1]]);
+console.log([...stock.entries()].sort((a, b) => a[1] - b[1])); // [ [ 'milk', 1 ], [ 'tea', 2 ] ]
+```
+
+**A task works on its own copy.** A change to it that the program would read afterwards is an
+error. Share the value, or return the result from the task:
+
+```ts
+const hits = shared(new Mutex({ count: 0 }));
+const jobs: Promise<void>[] = [];
+for (const n of [1, 2, 3]) {
+  jobs.push(spawn(async () => {
+    hits.with((h) => { h.count += n; });
+  }));
+}
+await Promise.all(jobs);
+console.log(hits.with((h) => h.count)); // 6
+```
+
+**`declare system function` is gone.** A C function is declared with `declare c("…")`, in a
+package the program lists in `allowNative`; a package in a local directory will do
+([Packages with native code](/docs/book/native-packages/)).
+
+## Same program, different result
+
+These build as before and behave differently. Most of them now do what Node does.
+
+| Code | 0.6 | 0.7 |
+|---|---|---|
+| a member of a missing value through `any`, a cast that fails | ends the program, exit code 101 | throws a `TypeError` that a `catch` takes; uncaught, exit code 1 |
+| `JSON.stringify(map)` | the map's entries | `{}`, as in Node. For the entries, write `Object.fromEntries(map)` |
+| `v.get("k")` of a `JsonValue` that holds `null` | not equal to `null` | equal to `null`, so `v.get("k") ?? d` gives `d`. `v.has("k")` tells a `null` from a missing member |
+| `url.searchParams.set(…)` | changes a copy | changes `url.href` |
+| `if (xs[9])` past the end of an array | ends the program | goes on with `undefined` |
+| `console.log(new Error("boom"))` | `Error { message: 'boom' }` | `Error: boom` |
+| `new Date("Mon Nov 6 08:49:37 1994")` | UTC | local time, as the text names no zone |
+| a field added through a cast | lost | stays on the object |
+| `xs.length as u8` with 300 elements | `44` | `255`: the cast stops at the largest value |
+| `Math.sqrt(x)` of an `f32` | an `f64` | an `f32`. Write `Math.sqrt(x as number)` for the full precision |
+| `fetch` with `HTTPS_PROXY` set | connects directly | uses the proxy. `NO_PROXY=*` turns that off |
+| `startTls` | takes any certificate | checks the server's certificate |
+| `velt test --filter x` where nothing matches | exit code 0 | exit code 5, or 0 with `--pass-with-no-tests` |
+
+## Settings with new names
+
+| 0.6 | 0.7 |
+|---|---|
+| `VELT_RT_LIB` | `VELT_SUPPORT_LIB` |
+| `VELT_RT_DEBUG_ALLOC` | `VELT_DEBUG_ALLOC` |
+| `VELT_RT_LINK`, `VELT_SCHEDULER` | gone: there is one way to link and one scheduler |
+| `VELT_REGISTRY_TOKEN` alone | set `VELT_REGISTRY` as well: the token goes only to the registry it names |
+
+Packages come from [registry.veltpm.com](https://registry.veltpm.com) unless the project names
+another registry. In 0.6 that was a directory on your machine: a project that publishes to it or
+installs from it sets `VELT_REGISTRY` to that directory (`~/.velt/registry`).
+
+## An installed standard library is read-only
+
+The files in `toolchains/<version>/std` can't be edited. To try a change, clone the
+[repository](https://github.com/velt-lang/velt) and point `VELT_STD` at its `std` directory. To
+remove a version, use `velt toolchain remove <version>` rather than deleting its directory.
