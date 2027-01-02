@@ -1020,9 +1020,10 @@ cannot be copied, so returning one is an error.
 
 So does a part of the value the callback stores into something it captured (`out.push(v.inner)`
 pushes a copy, `last = v.inner` assigns one), and an outside object it stores into the value
-(`v.items.push(item)` stores a copy; `item` stays outside, so using it after the `with` is an
-error, "`item` is still used after `with` stored it in the locked value": store `item.clone()`
-to keep using `item`). What the callback itself changes in the object after it stored it
+(`v.items.push(item)` stores a copy; `item` stays outside. For an instance of
+a class, using it after the `with` is an error, "`item` is still used after `with` stored it in the locked
+value": store `item.clone()` to keep using `item`. An object of an object type may still be read; a change
+of it that the locked value misses gets a warning). What the callback itself changes in the object after it stored it
 (`v.items.push(item); item.n = 9`) is in the locked value too. If something outside the lock holds
 `item` as well, the value has got an object of its own, and such a change reaches only one of the two:
 the compiler warns, and the change belongs before the store.
