@@ -51,11 +51,11 @@ when it needs it, and ends every record with a line break. `CsvWriteOptions { de
 a bad delimiter (`line` is 0 for the delimiter case).
 
 ```ts
-import { parseCsv } from "velt/encoding/csv";
+import { parseCsv, CsvError } from "velt/encoding/csv";
 
 try {
   parseCsv("a\n\"open");
 } catch (e) {
-  console.log(e.line, e.message); // 2 Unterminated quoted field starting on line 2
+  if (e instanceof CsvError) console.log(e.line, e.message); // 2 Unterminated quoted field starting on line 2
 }
 ```

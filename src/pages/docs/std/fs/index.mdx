@@ -15,6 +15,7 @@ Failures throw [`IoError`](/docs/std/io/).
 
 ```ts
 import { writeFile, readFile, mkdir, readDir, stat, remove, existsSync } from "velt/fs";
+import { IoError } from "velt/io";
 import { tmpdir } from "velt/os";
 
 const dir = `${tmpdir()}/velt-doc-fs`;
@@ -25,7 +26,7 @@ console.log(await readDir(dir)); // [ 'hello.txt' ]
 try {
   await readFile(`${dir}/missing.txt`);
 } catch (e) {
-  console.log(e.code); // ENOENT
+  console.log(e instanceof IoError ? e.code : e); // ENOENT
 }
 await remove(dir, { recursive: true });
 console.log(existsSync(dir)); // false

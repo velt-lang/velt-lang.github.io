@@ -20,7 +20,7 @@ import { readFileSync } from "velt/fs";
 try {
   readFileSync("/definitely/not/here");
 } catch (e) {
-  console.log(e instanceof IoError, e.code); // true ENOENT
+  if (e instanceof IoError) console.log(e.code); // ENOENT
   console.log(e.message); // ENOENT: no such file or directory, open '/definitely/not/here'
 }
 ```

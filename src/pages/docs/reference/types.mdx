@@ -3597,168 +3597,53 @@ is a `bigint`.
 
 ## any and unknown
 
-`any` and `unknown` hold a value of any type together with its type, like C#'s `dynamic`. Every
-value converts to either. An `any` converts back to every type, and the value is checked where it
-enters typed code: a value of another type stops the program with a `TypeError` (Node would
-keep the wrong value). An `unknown` must be narrowed first (`typeof`, `instanceof`), or
-converted with `as T`, which is checked the same way. Both are the same value at run time, so
-a container of one is a container of the other: a `Record<string, any>` is a
-`Record<string, unknown>` (and back), and so are `any[]` and `unknown[]`, `Map<string, any>` and
-`Map<string, unknown>`, `Set`s, nullables and function types that differ only there. It is the
-same object seen through the other type, as in TypeScript: a write through one is seen through
-the other, and `===` compares them as one value. A tuple (`[any, number]` as
-`[unknown, number]`) converts too, and is the same tuple
-([Values and references](/docs/reference/memory/#values-and-references)). An existing array (a
-variable or a field) of any element type passed where an `any[]` or `unknown[]` parameter is
-expected is the same array too, as in Node: a value the callee pushes reaches the caller's
-array. Other element types are an error (``cannot use `xs` (`A[]`) as `B[]` ``) that suggests a
-copy.
+`any` and `unknown` hold a value of any type together with its type. Code on an `any` runs as in
+JavaScript: members are found in the value when the program runs, operators convert as Node does,
+and what Node throws is thrown. Every value converts to either one. Where Velt differs is the way
+back: a value is **checked where it enters typed code**, and one of another type is a `TypeError`,
+where Node would go on with the wrong value.
 
 ```ts
-class Point {
-  x: number;
-  constructor(x: number) {
-    this.x = x;
-  }
-}
+const data: any = JSON.parse('{"list":[{"n":1},{"n":2}]}');
+let sum = 0;
+for (const item of data.list) sum += item.n;
+console.log(sum, data.list.length, data.missing); // 3 2 undefined
 
-const p = new Point(1);
-const a: any = p;
-const q: Point = a; // checked: `a` holds a `Point`
-console.log(q === p, typeof a); // true object
-const n: any = null;
-console.log(n == undefined, n === undefined); // true false
-const u: unknown = "text";
-if (typeof u === "string") {
-  console.log(u.length); // 4
+data.list.push({ n: 3 });
+data.seen = true;
+console.log(JSON.stringify(data)); // {"list":[{"n":1},{"n":2},{"n":3}],"seen":true}
+
+try {
+  const text: string = data.list;
+  console.log(text);
+} catch (e) {
+  console.log(String(e)); // TypeError: the value is not a string (it is an object)
 }
 ```
 
-What works on `any` and `unknown`: conversions in and out (also `null`, `undefined`,
-`T | null`, unions and class instances, checked against the class and its subclasses, and an
-instance of a generic class against that very instantiation (`Box<number>`); into a
-`Record<string, V>` from any object ([below](#objects-into-records)); into a
-union or a literal type such as `"red" | "green"` the value takes the first member it is: a
-`typeof` test for `number`, `string`, `boolean` and `symbol` (`k as string | symbol`),
-`instanceof` for a class, `===` for a literal, `Array.isArray` for the union's one array member;
-a value that passes none of them converts to the union's one interface or object type member
-when it has one, checked as `x as VNode` is: `VNode | string | number` from an `any`),
-`typeof` (narrowing to `number`, `string` and `boolean`), a number of any numeric type into
-any other (`const a: any = 5 as i64; a as number`, `a as u8`: there is one JavaScript number, so
-it converts as a `number` would with `as`, exactly up to 2^53), `instanceof`, truthiness,
-`===`, `!==`, `==` and `!=` (JavaScript's loose equality: `null == undefined`, `"1" == 1`) on any
-operand whose type is `any` or `unknown` (a variable, a field, an element, a call), and
-`console.log`. An object is itself in an `any` whatever its static type was when it was
-converted (a class instance through its base class, an interface value, a function converted
-twice), and one object converted twice is one value (`u1 === u2`, one `Set<unknown>` entry). As in TypeScript, a union with `any` is `any` (`any | null`, `any | undefined`) and one
-with `unknown` is `unknown`: the `null` or `undefined` is held by the value itself, so
-`m.get(k)` of a `Map<string, any>`, `r[k]` of a `Record<string, any>` and `find` on an `any[]`
-give an `any` that is `undefined` when nothing is there, and `null` when a `null` was stored;
-a left-out optional field `q?: any` holds `undefined`. A value whose type is a type parameter
-converts to `any` and `unknown` too (`const a: any = t` with `t: T`, `t as unknown as X`): the
-value of the instantiation goes in as above, so a `T` that is `number | null` holding `null`
-gives the dynamic `null`, a union the member it holds, a literal type its value and an enum
-its number or string. An enum value is its number or string
-in an `any` (`typeof` is `"number"` or `"string"`), and converts back to the member with that
-value. Generic code compares an `any` as `===` does (`indexOf`, `includes`, a generic
-`a === b`), and `Set<any>` and `Map<any, V>` keys compare by value as in JavaScript (`NaN` is
-itself, `-0` is `0`), objects by identity.
-Differences from Node: `null` and `undefined` converted to `T | null` both give `null`
-(a `T | null` has no `undefined`; convert to `T | undefined` to keep it); `==` between an
-object and a boolean, number or string stops with a `TypeError` (JavaScript converts the object
-with `ToPrimitive`: `[] == 0` is `true`); an instance of a subclass of a generic class does not
-convert to that class (`Sub extends Box<number>` to `Box<number>`: a `TypeError`); and a
-function prints as `[Function (anonymous)]` (Node prints its name, `[Function: f]`).
+An `any` converts by itself (`const n: number = a`), an `unknown` has to be narrowed (`typeof`,
+`instanceof`, `Array.isArray`) or converted with `as`, which checks in the same way. As in
+TypeScript, a union with `any` is `any`, and one with `unknown` is `unknown`. Use `any` where the
+shape isn't known; typed code is faster, and the compiler checks it. For JSON of a known shape, give
+the type: [`JSON.parse<User>(text)`](/docs/std/encoding/json/).
 
-An `any` or `unknown` converted to a function type (`f as (c: Ctx<any>) => string`, also
-`T | undefined` of one) is not checked against the type the function was made with, as Node
-calls a function whatever its declared types: the result is a function of the target type that
-calls the value through `any`, converting each argument to the held function's parameter type
-and the result to the target's result type, each checked as above. A value that is no function
-converts too, and calling the result stops with `TypeError: the value converted to a function
-type is not a function` (Node's `TypeError: f is not a function`; `typeof` of the result is
-`"function"`, where Node gives the held value's). A function of exactly the target type is
-that function itself, so `===`, `indexOf`, `Set` and `Map` see the one value, as in Node. Only
-a function of another type gives a new function, at each conversion, and that one is not `===`
-the function held (Node keeps the one function). In a union (`ViewFn | Promise<ViewFn>`), the
-one function type member is told from the others by `typeof` and converted the same way; a
-`Promise` member needs no test, as a promise is never held as `any` (a function called through
-`any` that returns one stops with ``TypeError: a promise cannot be held as `any` yet``).
+### Converting to a type
 
-```ts
-interface Ctx<T> {
-  v: T;
-}
-const setup: any = (c: Ctx<number>) => "x" + c.v;
-const s = setup as (c: Ctx<any>) => string;
-console.log(s({ v: 1 })); // x1
-```
+`a as T`, `const t: T = a` and passing an `any` as a `T` all do the same:
 
-The same holds for a function that is a member of the value converted: a field of function type
-read from a record (`Object.create(null)`) or an object converted to an object type, and an element
-of an array of functions. A function of another type than the member's converts as above,
-as TypeScript lets a function with optional parameters stand for one with fewer and `any[]` for any
-array: `slots as { default: () => VNode[] }` where `slots.default` holds `(scopedProps?: any) =>
-any[]` gives a `default` that calls the held function with no arguments and converts each element
-of its result to `VNode`. Extra arguments are dropped and missing ones are `undefined`, as in Node,
-and a rest parameter of the target type (`(...xs: number[]) => string`) passes its elements as
-separate arguments. This reaches members of objects inside the value (`{ inner: { deep: { f } } }`),
-up to four objects deep, and the results of the converted functions; a function five or more
-objects deep stops the conversion with a `TypeError`. The function is made once, at the conversion, so each
-call costs one call through `any`, and the member read twice is one function (`s.f === s.f`). Two
-conversions of the same object give two functions, though: `(o as S).f === (o as S).f` is `false`,
-where Node keeps the one function. In a program that makes proxies, the converted object is a view
-of the object (below), whose member converts at each read: there each read gives a new function, so
-`s.f === s.f` is `false` too, and each call of `s.f()` makes the function first. An async function
-of another type than the member's (`async (x?: any): Promise<any>` as `() => Promise<any>`)
-converts, but calling it stops with ``TypeError: calling this function through `any` is not
-supported yet``, as an async function is not called through `any` yet; one of the member's
-own type is that function.
+| `T` | What is checked | The result |
+|---|---|---|
+| `number`, `string`, `boolean`, `symbol` | `typeof` | the value |
+| an integer type (`u8`, `i64`, …) | that it is a number | the number cut to the type: 300 as a `u8` is 44 |
+| a literal or union | that the value is one of its members | the value |
+| a class | `instanceof` (a generic class at those very type arguments) | the same object |
+| an object type, or an interface with only fields | each field it requires; what lies deeper, when it is read | the same object, seen as a `T` |
+| an interface with methods | that the object has its members | the same object, seen as a `T` |
+| an array or tuple | each element, when it is read | the same array, seen as a `T` |
+| a function type | nothing until it is called; then each argument and the result | the function, called through `any` |
 
-```ts
-interface Slots {
-  default: () => string[];
-}
-const store: any = Object.create(null);
-store.default = (props?: any): any[] => ["a", props === undefined ? "none" : "some"];
-const slots = store as Slots;
-console.log(slots.default().join(",")); // a,none
-```
-
-An object of another type converted to an object type (`a as Item` where `a` holds a class
-instance with `Item`'s fields, or an object literal with more fields than `Item`) is, in a program
-that makes proxies (`new Proxy` anywhere in its own code, as a reactive framework does), a *view*
-of that object. Nothing is copied: each field is read from the object when it is read,
-and checked then as the field's type, so a field the object lacks stops with a `TypeError` at
-that read (Node reads `undefined`). A write goes to the object for the fields the object has;
-writing an optional field the object lacks (`item.note = "hi"` on a class instance without
-`note`) stops with the `TypeError` of a fixed-shape object, where Node adds the property.
-An `any` written to a field of a view (`brands.__props = null as any`) goes to the object as it
-is, without the check as the field's type, as Node stores any value: an object that holds its
-properties as `any` (a function with properties) keeps it, and a read of the field checks it
-then; an object of a fixed layout checks it as its own field's type.
-Converting the object again while a view of it lives gives that view (an object has one view at
-a time, whatever object type it is converted to), so `===`, `Map`, `Set` and `indexOf` see one
-value. Back in an `any` (and for `WeakMap`, `WeakSet` and `WeakRef`, `in`, `Object.keys`,
-`for...in` and `JSON.stringify`) the view is the object itself: a `WeakMap` entry lives as long
-as the object, and `deref()` gives its view again. Destructuring (`const { type, props } = vnode`, also in parameters and `for...of`),
-spreads (`{ ...item }`) and keyed reads read the object's fields at that moment. A spread or an
-object rest pattern (`const { name, ...rest } = item`) copies the fields of the view's type only
-(`{ ...item }` of a `Product` viewed as `Item` has `name` and `price`, not `stock`; Node keeps
-every own property), since an object type has a fixed shape; `JSON.stringify(item)` shows all
-of the object's members. A view is copied like the object it views: `item.clone()` is a view of
-a copy of the object, and a view sent to another thread (`spawn`, a channel, `shared(...)`, a
-`Mutex`'s value, a task's result) while the object is still used here is a view of the copy
-there ([Async](/docs/reference/async/)), so a write there does not reach the object here, and converting the
-object here again gives a view of its own. A union with
-one object type member (`VNode | string | null`) converts an object that is no `VNode` the same
-way. In a program without proxies, an object of another type converted to an object type is a
-copy of the object's members, each read and checked as the field's type when the conversion
-runs: an optional field the object lacks is absent (`const e: G = { name: "e" } as any` with
-`interface G { name: string; tag?: string }` reads `e.tag` as `undefined`, as in Node), a
-literal-typed field (`kind: "a"`) is checked against its literal, and a required field the
-object lacks stops with a `TypeError`; a later write to the copy does not reach the object. Into
-a class, an object of another type stays a `TypeError`.
+The same object seen through another type is a **view**. A write through it reaches the object, `===`
+sees one object, and members the type doesn't name are still there:
 
 ```ts
 type Item = { name: string; price: number };
@@ -3769,145 +3654,31 @@ class Product {
   stock = 10;
 }
 
-const tracked = new Proxy({ hits: 0 }, {}); // the program makes proxies
 const p = new Product();
 const a: any = p;
-const item = a as Item; // a view of `p`
+const item = a as Item;
 item.price = 3;
-console.log(p.price, item.name, tracked.hits); // 3 pen 0
 const back: any = item;
-console.log(back === a, item === (a as Item)); // true true
-```
-
-An object literal converted to an interface with methods (`init as unknown as Ctx` with
-`interface Ctx { n: number; update(): void }`, in every program) is that object, as in Node:
-a property holding a function fills a method, so `c.update()` calls the object's
-`update`, and a write through the interface (`c.n = 5`) changes the object. The function may
-be an arrow, a `function` expression or a named function; it may take fewer parameters than
-the method (the call passes it only those, as JavaScript drops the extra arguments), and for a
-method returning `void` it may return anything. Its result may be any value a plain assignment
-`const r: R = f()` takes as the method's result type `R`: the method's type, an optional of
-it (`() => 1` or `() => undefined` for `get(): number | undefined`, `() => (k > 0 ? { v: k } :
-undefined)` for `opt(): Item | undefined`), or an object of its layout, also nested
-(`() => ({ v })` for `make(): Item` with `interface Item { v: number }`, `() => ({ a: { v } })`
-for `pair(): { a: Item }`). An array of objects of another type (`list(): Item[]` from
-`() => [{ v: 1 }]`) and an `async` function whose result type is inferred don't fit yet, as
-they don't in a plain assignment; write the result type (`async (): Promise<Item> => …`). A `function` expression using `this`
-(`function (this: any, by: number) { this.n += by; }`) gets the object as `this`, as in
-`o.m()`; its arguments and result pass through `any`, so the method's parameters must be
-numbers, strings, booleans, objects, arrays, functions or dynamic values, and its result
-`void`, a number, a string, a boolean or a dynamic value (a union, an optional or a literal type
-there makes the conversion a `TypeError`). Each interface field is the object's field of that
-name. An object a plain assignment keeps as the field's type (`inner: { v: 1 }` for
-`inner: Inner` with `interface Inner { v: number }`, also with objects nested in it) is that
-object, so `c.inner.v = 2` changes the literal's. One that assignment converts by making a
-copy (`{ v: 1, deep: { w: 1 } }` for an `Inner` whose `deep` is an interface `Deep`, where
-Velt's plain assignment copies too) is read as such a copy and written whole; changing a part of
-it through the interface (`c.inner.v = 2`), or a field of a copy read from it
-(`const i = c.inner; i.v = 2`), is an error, since it would change the copy, as such a write
-after a plain assignment is. Of another type (`props: Record<string, any>` for `props: PropsAccessor<{}>`, a
-`renderFn: any` for `renderFn: ViewFn | null`), it is converted through `any` at each read,
-and checked then as `x as T` is (a `TypeError` if it holds no such value), and a write
-converts the value back to the object's field type; changing a part of such a field
-(`c.props.a = 2`) is an error, since it would change a converted copy. A plain conversion without `any` (`const c: Ctx = init`) takes fields of the same type only. An
-optional interface field (`label?: string`, also an optional method `done?(): string`) may be
-missing from the object, and then reads `undefined`, where writing it stops with a
-`TypeError` (an object of a fixed shape gets no new properties; Node adds the property).
-One the object holds as a plain value (`more: 3` for `more?: number`) can't hold `undefined`:
-writing `undefined` to it through the interface (`c.more = undefined`) stops with a
-`TypeError` (Node stores `undefined`).
-A literal whose methods use `this`, or with getters, converts as its own interface does
-([above](#this-in-object-literal-methods)). Differences from Node: the conversion checks the
-object's members, so a member the interface requires that the object lacks, or a method the
-object holds no function for, stops there with a `TypeError` (Node throws only once the member
-is called: `c.update is not a function`); and an object built in a generic function, of a
-type with a type parameter, does not convert yet. The interface may be written with a generic
-function's type parameters (`o as Box<T>` in `function view<T>(o: unknown): Box<T>`, a
-component's `setup(ctx as SetupCtx<P>)`), or be a type parameter itself (`o as T` in
-`conv<T>`, called as `conv<Box<number>>`): each call at other type arguments (`view<number>`,
-`view<string>`) converts to that instance of the interface, as in Node. A function held
-through `any` (`setup as any`) and called with such an object converts it to the parameter's
-interface the same way.
-
-```ts
-interface Ctx {
-  n: number;
-  label?: string;
-  update(): void;
-  add(k: number): number;
-}
-
-const init = {
-  n: 1,
-  update: () => console.log("update"),
-  add: function (k: number) {
-    return k * 3;
-  },
-};
-const c = init as unknown as Ctx;
-c.update(); // update
-console.log(c.add(4), c.label); // 12 undefined
-c.n = 5;
-console.log(init.n); // 5
-```
-
-An object literal with a getter (`{ get value() { … } }`, the value of its own interface)
-asserted to an object type that declares only fields (`obj as Computed<T>` with
-`interface Computed<T> { readonly value: T }`) is, in a program that makes proxies, a view of
-the literal too: each read of `value` runs the getter at that moment, and a write runs
-its setter (one written in the literal or added by `Object.defineProperty`), as Node's one
-object does. Each field of the type must be a field or a getter of the literal, of a type that
-converts to or from the field's. In a program without proxies such a cast is an error, since a
-copy would keep the getter's value once.
-
-An array of another element type converted to an array type is a *view* of that one array, in
-every program: an `any` holding an array converted to `T[]` (`kids as JSXChild[]` with
-`kids` holding `["a", 1]`, also as a union's array member: `kids as JSXChild`), and a cast of an
-existing array to another, comparable element type (`items as VNode[]` with `items: JSXElement[]`, `result as JSXChildren`), which sema writes as the conversion through `any`.
-Nothing is copied up front: each access sees the original's elements at that moment, each
-converted to `T` with the check above (an object element of another type is a view of it, in a
-program with views of objects), and a change through the view (an index assignment, `push`,
-`pop`, `reverse`, `splice`, ...) is written back to the original at once, converted to the
-original's element type, so a value the original's element type cannot hold (a `string` written
-into a view of a `VNode[]`) stops with a `TypeError` where Node stores it. Back in an `any` the
-view is the original array (`===`, `Array.isArray`, `WeakMap` keys). An array has one view of
-each element type at a time, so two conversions of one array to `T[]` are one value, as in
-Node: `===`, `indexOf`, `includes`, and `Set` and `Map` keys see one array. A view sent to
-another thread or `clone()`d is a plain array of its elements (a copy, as any array sent while
-it is still used here). An access brings only what it touches up to date: `length` is the
-original's, an index, a `for...of` step or a callback method's step (`forEach`, `map`, ...)
-converts that element (and, the first time, the ones before it), and a write of an element, a
-`push`, `pop` or swap writes back only what changed; operations on the whole array (`slice`,
-spread, `sort`, `JSON.stringify`, `clone()`) bring every element up to date. So a loop over a
-view costs a plain loop plus a conversion of each element it reaches, and the elements after
-the last one read are never checked, as Node never checks them. `sort(cmp)` sorts a copy of
-the elements stably and writes them back. An object view whose field is an array of another
-element type (`(raw as any) as View` with `raw.items: string[]` and `View.items: Child[]`)
-shares that array as an array view. Array types that no conversion makes a view keep their
-layout and code.
-
-```ts
-type VNode = { type: string };
-type JSXChild = VNode | string | number | boolean | null | undefined | JSXChild[];
+console.log(p.price, back === a, JSON.stringify(item)); // 3 true {"name":"pen","price":3,"stock":10}
 
 const kids: any = ["a", 1];
-const view = kids as JSXChild[]; // a view of the array `kids` holds
-view.push("b");
-console.log(kids.length, view[2]); // 3 b
-const back: any = view;
-console.log(back === kids); // true
+const list = kids as (string | number)[];
+list.push("b");
+console.log(kids.length, list[2]); // 3 b
 ```
 
-Members of an `any` are read and called as in JavaScript: `x.f`, `x["f"]`, `x[k]` with a
-`string`, `number` or `any` key (any expression: `x[key()]`, `x[i + 1]`), `x.m(a, b)` (a method,
-or a field holding a function, typed or `any`) and `x(a, b)` when `x` holds a function. The member
-is found at run time in the value the `any` holds: a field, getter or method of a class
-instance (a subclass's too when it was converted through its base class), an object type's
-field, `length` and elements of an array, `length` of a string, and the members of the standard
-library's classes (`size`, `get`, `set` and `has` of a `Map`). The result is an `any`; each
-argument is converted to the parameter's type with the same check as above, a left-out one is
-`undefined`, and extra ones are ignored. A spread argument (`f(...args)`, `o.m(a, ...rest)`)
-passes the elements of an array, each converted the same way.
+A write has to fit the object's own type. Pushing a number through a view of a `string[]` is a
+`TypeError`, where Node stores it. A view sent to another task is a view of a copy there
+([Async](/docs/reference/async/#values-sent-to-another-thread)).
+
+A function seen as another function type is a new function at each conversion, so two conversions
+aren't `===`; one of exactly the target type is the function itself.
+
+### Reading, calling and writing members
+
+Every form works: `x.f`, `x["f"]`, `x[k]`, `x.m(1)`, `x(1)`, `x?.f`, `x.f ??= v`, `x.n++`, `k in x`,
+`delete x.k`, `for...of`, `for...in`, spreads, destructuring, `Object.keys(x)`, `JSON.stringify(x)`,
+`String(x)` and `console.log(x)`.
 
 ```ts
 class Counter {
@@ -3923,373 +3694,139 @@ class Counter {
 
 const c: any = new Counter();
 console.log(c.add(5), c.double, c.missing); // 5 10 undefined
-const m: any = new Map<string, number>();
-m.set("a", 1);
-console.log(m.get("a"), m.size); // 1 1
-const xs: any = [10, 20];
-console.log(xs.length, xs[1], xs[2]); // 2 20 undefined
+c.n = 9;
+console.log(c.n, "add" in c); // 9 true
+const m: any = new Map([["a", 1]]);
+for (const [key, value] of m) console.log(key, value); // a 1
 const f: any = (s: string) => s.toUpperCase();
 console.log(f("hi")); // HI
 ```
 
-A member the value's fixed shape does not have reads as `undefined`, as in Node, and so does
-a property an array, a string, a number or a boolean does not have (`xs.type`, `"s".kind`:
-not `length`, an element or a member of its prototype). A class's
-`private` members are members through `any` too (TypeScript checks `private`, Node doesn't),
-except a standard-library class's, which implement it and which Node's built-ins don't have
-(`re.matchAt(…)` on a `RegExp` is `TypeError: re.matchAt is not a function`). A `null` or
-`undefined` receiver stops with Node's `TypeError: Cannot read properties of undefined (reading
-'f')` before the call's arguments are evaluated, and an argument of the wrong type with the
-conversion's `TypeError`. Calling something that is not a function throws Node's
-`TypeError: x.f is not a function`, which a `catch` of the same function that takes a
-`TypeError` catches; elsewhere it stops the program
-([Errors](/docs/reference/errors/#checks-that-throw-a-typeerror)). Optional chaining short-circuits as in Node: `x?.f`, `x?.m()`, `x?.[0]` and
-`x.f?.()` are `undefined` when the link is `null` or `undefined`, and the rest of the chain
-(`x?.a.b`) is not evaluated. What Velt cannot do through `any` yet
-stops with a `TypeError` saying it is not supported yet, rather than giving a wrong value: a method read without a
-call, string indexing, generic methods, and members whose type is an enum. A function or method
-whose type says it may throw is called as any other, and returns its value when it doesn't
-throw; an error it throws through `any` can't be caught yet: it ends the process with
-Node's `Uncaught …` report and exit code 1, what Node does when nothing catches it, but without
-running the `finally` blocks around the call first, which Node does. An `async`
-function held by an `any` can't be called through it yet (its promise has no `any` form).
-The built-in methods of a string, an array, a number or a boolean held are called as in
-JavaScript (see "Operators and built-in methods on `any`" below). A member of a literal type (`kind: "ok"`), a union or an
-interface reads as the value it holds.
+- An argument is converted to the parameter's type and checked. A missing one is `undefined`, and
+  extra ones are ignored.
+- A property written is converted to the member's type and checked. A setter runs.
+- An `async` function called through `any` gives its promise, and an error the function throws
+  reaches the `catch` around the call.
+- `private` members can be reached, as in Node, where they are ordinary properties; `#x` can't.
 
-Members of an `any` are written as in JavaScript too: `x.f = v`, `x["f"] = v` and `x[k] = v`
-with a `string`, `number` or `any` key. The value is converted to the member's type with the
-same check as above (a value of another type stops with its `TypeError`, and the member keeps
-its old value) and stored in the object itself, so every other reference to it sees the write;
-a setter is called with it, also an object literal's (`set value(v)` written in it or added by
-`Object.defineProperty`; a read runs its getter), and `Reflect.set(o, "value", v)` does the
-same. Such a literal held by an `any` prints its accessors as Node does (`value: [Getter]`,
-`[Setter]`, `[Getter/Setter]`), `JSON.stringify` writes what its getters return, and
-`Object.keys` and `for...in` list each property once. Writing a property that has only a getter
-stops with Node's `TypeError: Cannot set property value of #<Object> which has only a getter`.
-**Known differences:** these stops can't be caught (as for the other failed writes through
-`any`), `Reflect.set` stops the same way where Node returns `false`, and an error the
-accessor itself throws ends the process as uncaught when the accessor runs through `any` or a
-view (as a trap's error does through a typed proxy).
-
-A `Record<string, V>` takes any key, adding the ones it lacks, as
-in Node; an array takes its elements inside its length, an element at its length (it grows by
-one, as `a[a.length] = v` does in Node) and a shorter `length`, which drops the elements past it
-(a length that is not a whole number from 0 up is Node's `RangeError: Invalid array length`). The
-other values have a fixed shape:
-adding a property stops with `TypeError: Cannot add property k: an object of a fixed shape gets
-no new properties through `any` (#924)` (Node adds it), writing a getter that has no setter with
-Node's `TypeError: Cannot set property k of #<C> which has only a getter` (what strict code
-gets; in sloppy code Node ignores the write), and a `null` or `undefined` receiver with Node's
-`TypeError: Cannot set properties of undefined (setting 'k')`, after the value is evaluated.
-
-A function is an object, as in JavaScript: it takes any property (`factory.__setup = setup`),
-which every reference to the function sees, and reads, calls, `in`, `Object.keys` and `delete`
-through `any` find it (see [Functions with properties](/docs/reference/functions/#functions-with-properties)).
-Writing a `readonly` field, a method, an element further past the end of an array or a longer
-`length` (Node leaves holes, which Velt's arrays don't have), a function's `name` or `length`,
-or a member of a string or number stops with a `TypeError` saying it is not supported yet. `x.f ??= v`, `x.f ||= v` and
-`x.f &&= v` read the member once and evaluate and write `v` only when the operator calls for it,
-as in JavaScript; the expression is the member read or the value written. A `new C()` without
-type arguments there takes them from what the expression is assigned to, as nothing else gives
-them: `const seen: Set<string> = (ctx.keys ??= new Set());` stores a `Set<string>`. The other compound
-assignments (`x.n += 1`, `x[i] *= 2`) and `x.n++` read the member once, combine it as the
-operator does (below) and write the result back.
-
-`Array.isArray(x)`, `x instanceof C` for a generic class `C` (TypeScript's `C<any>`, including
-`Map` and `Set`) and `typeof x === "function"` narrow an `unknown` to an `any` (and leave an
-`any` one): the value stays as it is, and its members are read, called and written as above.
-`typeof` tests for `number`, `string` and `boolean` and `instanceof` of a class without type
-parameters narrow to that type itself, so member access after them is typed and direct. An
-arrow passed to a method of an `unknown` or `object` narrowed by `Array.isArray` or by
-`instanceof` of a generic class takes `any` parameters without annotations, as the methods of
-TypeScript's `any[]` and `Map<any, any>` give them (`raw.forEach((v, k) => …)`), also on the
-result of an array method returning an array (`u.filter((x) => …).map((x) => …)`); on a variable
-declared `any`, TypeScript asks for them to be written, and so does Velt. `forEach` of a `Map`
-or `Set` (or of a class extending one) called through `any` passes JavaScript's arguments:
-value, key (a `Set`'s value again) and the collection.
+**New properties.** An object made as an `any` takes any property: an object literal, `{}`, what
+`JSON.parse` gives, a `Record`, a function. An object of a type or class keeps one that is written
+where the code says which object it is:
 
 ```ts
-class Box<T> {
-  v: T;
-  constructor(v: T) {
-    this.v = v;
-  }
+class Point {
+  x = 1;
 }
 
-function describe(u: unknown): string {
-  if (Array.isArray(u)) {
-    return `${u.length} items, first ${u[0]}`;
-  }
-  if (u instanceof Box) {
-    return `a box of ${u.v}`;
-  }
-  return "something else";
-}
-
-console.log(describe([3, 4])); // 2 items, first 3
-console.log(describe(new Box("s"))); // a box of s
-const p: any = { x: 1, y: 2 };
-p.x = 10;
-p["y"] = 20;
-console.log(p.x, p.y); // 10 20
-const r: any = { a: 1 } as Record<string, number>;
-r.b = 2;
-console.log(r.b); // 2
+const p = new Point();
+(p as any).tag = "t";
+console.log(p, Object.keys(p)); // Point { x: 1, tag: 't' } [ 'x', 'tag' ]
 ```
 
-`<`, `>`, `<=` and `>=` with an `any` operand compare as JavaScript does: two strings by their
-UTF-16 code units, any other pair as numbers, each converted with `ToNumber` (`true` is 1,
-`null` is 0, `undefined` and a string that is not a number are `NaN`, and every comparison with
-`NaN` is `false`). Comparing a symbol stops with Node's `TypeError: Cannot convert a Symbol value to a number`; an object is converted first, as JavaScript's `ToPrimitive` does: a `Date` is its
-time, another object the text its `valueOf()` or `toString()` gives (`[2] < 10` is `true`,
-`[2] < "10"` compares strings, `{}` is `NaN` against a number).
+Written through an `any` of which nothing says what it holds, such as a parameter `x: any` that is
+given a `Point`, a new property is a `TypeError`. So is `delete` of a property that the object's type
+declares.
 
-```ts
-const n: any = 5;
-const s: any = "10";
-const u: any = undefined;
-console.log(n < 7, s > 9, s < "9", n < u, n >= u); // true true true false false
-```
+**Keys from outside.** `o[k]` with a key that the program only gets as it runs is a `TypeError` for the
+names every object inherits (`constructor`, `toString`, `__proto__`, …) and for a class's methods.
+Give such data the type `Record<string, T>`, or keep it in a `Map`: a read there gives the value or
+`undefined`, for every name.
 
-`String(x)`, a template literal and a string `+` / `+=` write an `any`, `unknown` or `object`
-by the value held, as JavaScript's `ToString(ToPrimitive(x))` does, not as `console.log` prints
-it. `String(x)` and templates ask a class instance for its `[Symbol.toPrimitive]("string")`,
-else its `toString()` (its own or a base class's, an `Error`'s), then its `valueOf()` when that
-returns an object; `+` asks for `[Symbol.toPrimitive]("default")`, else its `valueOf()`, then
-its `toString()` when that returns an object (each result tested when the program runs,
-whatever its declared type). An object literal is written by its own `toString` and `valueOf`
-members in the same order; another object as `Object.prototype.toString` does
-(`[object Object]`, `[object Map]`). When every method returns an object, the program stops
-with Node's `TypeError: Cannot convert object to primitive value`, and when one returns a
-symbol with `TypeError: Cannot convert a Symbol value to a string`, reporting the line of the
-`String`, template, `+` or `join`. An array (also one held in a typed `any[]`, `unknown[]`, `object[]` or a tuple
-of them, and its `join()` and `toString()`, also `xs.join(sep)` of an `any` `xs` holding one) is
-written as `Array.prototype.join` does: each
-element as `String(x)` writes it, `null` and `undefined` elements and an array holding itself
-as empty text (`[1, [2, 3], null]` is `1,2,3,`). In a template or a `+`, a symbol stops with
-Node's `TypeError: Cannot convert a Symbol value to a string` (only `String(s)` writes it, as
-`Symbol(desc)`); a function stops with a `TypeError` saying it is not supported yet (Node writes its source text),
-and so does a proxy (Node reads its `toString` through the `get` trap). So is a value whose
-type is a type parameter instantiated with `any`, `unknown` or `object`, or an array or tuple
-of them (`String(v)` or `` `${v}` `` in `function show<T>(v: T)` called as `show<any>({ a: 1 })`
-is `[object Object]`, as `show<unknown[]>([{ a: 1 }])`; a symbol in a template or a `+` stops
-with the `TypeError`); the function's other instantiations write their own types' text.
+### What throws
 
-```ts
-class Celsius {
-  valueOf(): number {
-    return 21;
-  }
+All of these throw an error that a `catch` takes, in the function or in any caller, with Node's
+message where Node throws too: a member of `null` or `undefined`, a call of something that is no
+function, a value of the wrong type, a write to a frozen object or to a getter without a setter, a
+callback that is no function (`list.map(5)`), `reduce` of an empty array without a first value,
+`for...of` or `[a, b] = v` of a value that can't be iterated, an argument out of range
+(`"x".repeat(-1)`). One that nobody catches ends the program with `Uncaught TypeError: …` and exit
+code 1 ([Errors](/docs/reference/errors/#checks-that-throw-a-typeerror)).
 
-  toString(): string {
-    return "21 °C";
-  }
-}
+What Velt can't do through `any` yet is a `TypeError` too, with `not supported` in its message, never a
+wrong value:
 
-const t: any = new Celsius();
-console.log(`${t}`, "" + t); // 21 °C 21
-const xs: any[] = [[1, 2], { a: 1 }, null];
-console.log(String(xs), xs.join(" | ")); // 1,2,[object Object], 1,2 | [object Object] |
-```
-
-`Object.is(a, b)` with an `any` or `unknown` operand is SameValue, as in JavaScript: `===`,
-except that `NaN` is itself and `0` is not `-0`. `Number.isFinite(x)`, `Number.isNaN(x)`,
-`Number.isInteger(x)` and `Number.isSafeInteger(x)` take an `any` or `unknown` as TypeScript's do,
-and are `false` unless `x` holds a number.
-
-`for (const x of v)` over an `any` holding an array visits its elements as `any`s, reading
-the length before each step as JavaScript's array iterator does. Another value (a string, a
-`Map`, an iterable object) stops with a `TypeError` saying it is not supported yet.
-
-`Object.keys(x)` of an `any`, an `object` or a `Function` lists the own enumerable string keys
-of the value held, in JavaScript's order (integer-like keys first, ascending, then the others in
-order): the fields of a class instance (a subclass's too) or object (an optional field only while
-present), a `Record`'s keys, an array's or a string's indexes as strings, and none for a number,
-a boolean, a function, a `Map` or a `Set`. `null` and `undefined` stop with Node's `TypeError: Cannot convert undefined or null to object`; a proxy runs its traps ("Proxy and Reflect"
-below). `Object.keys` of an `unknown` is an error until it is narrowed, as in TypeScript. A spread
-of an `any` or `object` into an object literal (`{ ...a, b: 1 }`) builds a `Record<string, any>`
-with those keys and their values (`null` and `undefined` spread nothing):
-
-```ts
-const a: any = { x: 1, y: "two" };
-console.log(Object.keys(a)); // [ 'x', 'y' ]
-const merged = { ...a, z: true };
-console.log(merged); // { x: 1, y: 'two', z: true }
-```
-
-`Object.hasOwn(x, k)` and `Object.prototype.hasOwnProperty.call(x, k)` of an `any` or `object`
-test the keys `Object.keys(x)` lists (and an array's or string's `length`); the key may be a
-`string | symbol` (a proxy trap's `prop`), and a symbol is not among those keys.
-`Object.getPrototypeOf(x)` gives the prototype of the class of the value held (`C.prototype`),
-`Object.prototype` for an object or a record (`null` for one made by `Object.create(null)`) and
-`Array.prototype` for an array, so `proto === Object.prototype || proto === null` tells a plain
-object apart; a value whose prototype Velt doesn't name (a number, a function, a `Date`) stops with
-a `TypeError` saying it is not supported yet. `Object.prototype.toString.call(x)` gives the `[object Tag]` of the
-value held. `k in Object.prototype` with a string known only at run time tests the members every
-object inherits (`toString`, `constructor`, ...).
-
-`JSON.stringify(x)` of an `any`, `unknown` or `object` (also inside a typed value, such as an
-`unknown[]` or a `Record<string, any>`) writes the value held as Node does, with a class's
-`toJSON()` and an interface value written as the object it holds: `undefined`, functions and symbols are left out as object members and written as
-`null` in arrays, and an object that holds itself stops with `TypeError: Converting circular structure to JSON`. Node returns `undefined` for such a value at the top; a Velt `string` cannot
-hold it, so `JSON.stringify` of an `any` holding `undefined`, a function or a symbol stops with a
-`TypeError` saying it is not supported yet. A value with no JSON form here (an object with a function field, a
-proxy) also stops with a `TypeError`.
-
-An object literal converted to `any` or `unknown` (`const u: unknown = { a: null }`, also
-`{ b: { c: null } }` and `{ a: [null, 1] }`) gives a `null` field TypeScript's type `null`: it
-holds an `any` that is `null`. A `void` value or one of type `undefined` (a call of a function
-returning it) converts to an `any` holding `undefined`.
+- a method of a class read without a call (`const m = c.m`), and a generic function or method;
+- `call`, `apply` and `bind` of a function without a [`this: any`
+  parameter](/docs/reference/functions/#function-expressions);
+- an element further past the end of an array than its length, a longer `length`, and a write to a
+  `readonly` field;
+- `for...of` over a generator or an iterable object of your own;
+- `String(f)` and `JSON.stringify(f)` of a function, `JSON.stringify(undefined)`, and a symbol known
+  only as the program runs, as a key.
 
 ### Objects into records
 
-An `any` or `unknown` holding an object (an object literal, a class instance, an array or a
-record of other values) converts to a `Record<string, V>`, as `x as Record<string, any>`, as an
-argument or as a field written through `any`: the record gets the object's own enumerable
-entries in their order, each value converted to `V` (checked). The record is a copy, so writing
-to it does not change the object, where Node shares the one object. An `any` holding a `Proxy`
-doesn't convert yet (a `TypeError`).
+An object held as `any` or `unknown`, or one you cast (`o as Record<string, any>`), is the same object
+seen as a `Record<string, V>`: `for...in`, `Object.keys` and `r[k]` work on it, each value is checked as
+a `V`, and a write reaches the object.
 
 ```ts
-function stringifyStyle(style: Record<string, any>): string {
-  let s = "";
-  for (const key in style) s += key + ":" + style[key] + ";";
-  return s;
+function style(s: Record<string, any>): string {
+  let out = "";
+  for (const key in s) out += `${key}:${s[key]};`;
+  return out;
 }
+
 const a: any = { color: "red" };
-console.log(stringifyStyle(a)); // color:red;
+console.log(style(a)); // color:red;
+
+const o = { x: 1 };
+const r = o as Record<string, any>;
+r.x = 2;
+console.log(o.x); // 2
 ```
 
-An object type at an `any` type argument converts to the same type at another argument field
-by field (a `Binding<any>` where a `Binding<number>` is expected), each `any` field converted as
-an `any` converts to its type, checked.
+A new key goes to the object where the code says which object it is, as `r.y = 2` would right here. In
+a function that only gets the record, a new key is a `TypeError` if the object has a fixed type
+(`Cannot add property y, object is not extensible`); a `Record` from the start takes it.
 
 ### Operators and built-in methods on `any`
 
-The arithmetic, bitwise and unary operators take an `any` operand as JavaScript does, as
-TypeScript accepts them: `-`, `*`, `/`, `%`, `**`, `|`, `&`, `^`, `<<`, `>>`, `>>>`, unary `-`,
-`+` and `~` convert each operand with `ToNumber` (`"3"` is 3, `true` 1, `null` 0, `undefined`
-and `"abc"` `NaN`; an object first with `ToPrimitive`: its `[Symbol.toPrimitive](hint)`, else
-its `valueOf()` and `toString()`, keeping the first primitive result, so `[5]` is 5, `{}` `NaN`, a
-`Date` its time and an object whose `valueOf()` returns 10 is 10) and give a `number`. Only an
-`any` converts: arithmetic on an `object` or a `Function` value is a compile error, as in
-TypeScript. `+` adds when neither side holds a string, an object or a symbol, and
-otherwise concatenates the two as `String` writes them after `ToPrimitive` (`1 + [2]` is
-`"12"`); its result is an `any`, as in TypeScript. `==` converts an object compared with a
-primitive the same way (`[] == 0` is `true`, `[1, 2] == "1,2"`). `x += v`, `x -= v` and the other
-compound assignments, `x++` and `--x` work on `any` variables, fields, elements and members of
-an `any`; `x++` gives the old number, and the value written is boxed back into the `any`. A
-`number` variable combined with an `any` (`n += a`) stays a `number` (when `a` holds a string,
-`+=` concatenates and the conversion back stops with its `TypeError`, where Node stores the
-string). A
-symbol operand stops with Node's `TypeError: Cannot convert a Symbol value to a number`. Like
-the other stops on `any`, these `TypeError`s cannot be caught: a `catch` around the operator is
-never reached (see "These stops are not exceptions" under [Intersection
-types](#intersection-types)). Each
-conversion of a primitive is one call through the descriptor of the value held; `+` and the
-comparisons test the descriptors' tags before it.
-
-A method called on an `any` holding a string, an array, a number or a boolean is the built-in
-method of that value, with the arguments converted as JavaScript converts them
-(`s.slice("1")`, `s.includes(5)`, a missing argument as `undefined`): on strings `trim`,
-`trimStart`, `trimEnd`, `toUpperCase`, `toLowerCase`, `slice`, `substring`, `indexOf`,
-`lastIndexOf`, `includes`, `startsWith`, `endsWith`, `split`, `replace` and `replaceAll` (with
-string patterns), `charAt`, `charCodeAt`, `at`, `repeat`, `padStart`, `padEnd`, `concat`,
-`localeCompare`, `toString` and `valueOf`; on arrays `push`, `pop`, `shift`, `unshift`,
-`splice`, `slice`, `at`, `reverse`, `concat`, `indexOf`, `lastIndexOf`, `includes`, `map`,
-`forEach`, `filter`, `find`, `findIndex`, `some`, `every`, `flatMap`, `reduce` and
-`reduceRight` (with or without an initial value), `sort` (by `ToString` without a comparator,
-`undefined` last), `join` and `toString`; on
-numbers `toFixed`, `toString` (with a radix), `toPrecision` and `valueOf`; on booleans
-`toString` and `valueOf`. Callbacks get each element, its index and the array, as `any`s; the
-result is an `any` (`map` gives an `any[]`, `filter` an array of the elements' own type). An
-array keeps its element type: pushing a value of another type stops with the conversion's
-`TypeError` (Node's arrays take anything); an empty literal converted to `any`
-(`const xs: any = []`) is an `any[]`, which takes every value. Other built-in methods of these
-values stop with a `TypeError` saying they are not supported yet, and a name that is no method of the value is Node's
-`TypeError: x.foo is not a function`. A function held has `call`, `apply` and `bind` through
-`any` when it declares a `this: any` parameter
-([Function expressions](/docs/reference/functions/#function-expressions)) or is one of
-`Array.prototype`'s methods (below); on other functions they and `toString` stop with a
-`TypeError` saying they are not supported yet, and any other name is not a function.
-
-In a program that uses `Proxy` or a function expression with a `this` parameter,
-`(Array.prototype as any)[name]` gives the array method `push`, `pop`, `shift`, `unshift`,
-`splice`, `map`, `filter`, `forEach`, `some`, `every`, `find`, `includes`, `indexOf`,
-`lastIndexOf`, `join`, `slice`, `reverse` or `sort`, and its `apply`, `call` and `bind` run it on
-the `this` they pass, an array or a proxy of one (through the proxy's traps, as in Node). The
-common wrapper works:
-
-```ts ignore
-const original = (Array.prototype as any).push;
-const push = function (this: any) {
-  return original.apply(this, arguments);
-};
-```
-
-Other members of `Array.prototype`, and these reads in a program with neither, are `undefined`.
+Arithmetic, comparisons, `==`, `+` and templates convert an `any` operand as JavaScript does, through
+`[Symbol.toPrimitive]`, `valueOf()` and `toString()` too. `+` gives an `any`, the other arithmetic a
+`number`. Only an `any` converts: arithmetic on an `object` or an `unknown` is a compile error, as in
+TypeScript.
 
 ```ts
+const s: any = "  velt ";
+console.log(s.trim().toUpperCase(), s.length, "1" + s.length * 2); // VELT 7 114
+const xs: any = [3, 1, 2];
+console.log(xs.map((x: number) => x * 2), xs.sort(), xs.includes(5)); // [ 6, 2, 4 ] [ 1, 2, 3 ] false
 let n: any = "4";
 n++;
-const xs: any = [3, 1, 2];
-xs.push(n);
-console.log(n, xs.map((x: number) => x * 2), xs.includes(5)); // 5 [ 6, 2, 4, 10 ] true
-const s: any = "  sigx ";
-console.log(s.trim().toUpperCase(), s.length - 1, "1" + (n as any) * 2); // SIGX 6 110
-const price: any = 2.5;
-console.log(price.toFixed(2), price * "2", [2] == (2 as any)); // 2.50 5 true
+console.log(n, [2] == (2 as any), (2.5 as any).toFixed(2)); // 5 true 2.50
 ```
 
-**Planned**: `JSON.parse` into an `any`, `any` converted to interface types and the
-warning on a written `any`; until then each is a compile error.
+The methods of strings, arrays, numbers, booleans, `Map`, `Set`, `Date` and the other built-in types
+work, with their arguments converted as JavaScript converts them. Not there yet: `normalize` of a
+string, `toExponential` of a number, and an array's async methods.
 
-`key in x` on an `any` asks the value held, as Node does: a class instance or object type has
-its fields, methods and accessors (a class's inherited ones too) and what every object has from
-`Object.prototype` (`toString`), a `Record<string, V>` its keys and, unless `Object.create(null)`
-made it, what every object has. An array (or a tuple) has its element indexes (`0 in xs`,
-`"1" in xs`; not `"01"`), `length` and `Array.prototype`'s methods (`"push" in xs`,
-`Symbol.iterator in xs`); a typed array its indexes and `%TypedArray%.prototype`'s members (a
-`Uint8Array` also `toBase64`, `toHex`, `setFromBase64` and `setFromHex`); a function `call`,
-`apply`, `bind`, `name` and `length`; a `Map`, `Set`, `WeakMap`, `WeakSet`, `Date`, `RegExp`,
-`Error`, `ArrayBuffer`, `DataView` or `Promise` what its JavaScript prototype has
-(`"size" in map`, never a map's entries). A function's `prototype` (which a declared function
-has and an arrow or a method has not) stops with a `TypeError` saying it is not supported yet. A string,
-number, boolean or symbol stops with Node's
-`TypeError: Cannot use 'in' operator to search for 'k' in str`, and a `null` or `undefined`
-value with `... in undefined` (a symbol key shown as Node shows it,
-`'Symbol(Symbol.iterator)'`). An optional field of a nullable type in an object type
-(`a?: T | null`), which keeps "absent" apart, is there while present; another optional field of
-an object type is there while it holds a value, so `{ a: undefined }` given to an `a?: number`
-field reads as absent.
+An array keeps its element type. Pushing a text onto a `number[]` held as `any` is a `TypeError`; an
+`any[]`, and an array that began as an `any` (`const xs: any = []`), take everything. `sort()` without a
+comparator puts an `any[]` in the order of its texts, as in JavaScript, and a `number[]` in the order
+of its numbers, also when it is held as an `any`.
+
+A symbol is a key on an `any` too (`x[KEY]`, `x[KEY] = v`, `KEY in x`) when it is a [module
+constant](/docs/reference/variables/#module-state): a top-level `const KEY = Symbol("k")` that a
+function uses or the module exports.
+
+`typeof` narrows an `any` or `unknown` to `number`, `string` and `boolean`, `instanceof` to a class, and
+`Array.isArray(x)`, `x instanceof Box` of a generic class and `typeof x === "function"` to an `any`:
 
 ```ts
-const C = Symbol("computed");
-function isComputed(v: unknown): boolean {
-  return v !== null && typeof v === "object" && C in v;
-}
-const xs: any = [1, 2];
-console.log(isComputed([1, 2]), 1 in xs, 2 in xs, "push" in xs); // false true false true
-const m: any = new Map<string, number>([["a", 1]]);
-console.log("size" in m, "a" in m); // true false
-```
-
-A symbol constant is a key on an `any` too: `x[KEY]`, `x[KEY] = v` and `KEY in x` (with
-`const KEY = Symbol("k")`, or a well-known symbol such as `Symbol.iterator`) name the member
-the symbol keys, as on a typed object. A key of type `string | symbol` (a proxy trap's `prop`)
-reads, writes and tests the member a string names; a symbol known only at run time stops with
-a `TypeError` saying it is not supported yet.
-
-```ts
-const BRAND = Symbol("brand");
-
-function isBranded(v: any): boolean {
-  return v !== null && typeof v === "object" && v[BRAND] === true;
+class Box<T> {
+  constructor(public v: T) {}
 }
 
-const b = { [BRAND]: true, name: "b" };
-console.log(isBranded(b), isBranded({ name: "c" }), BRAND in (b as any)); // true false true
+function describe(u: unknown): string {
+  if (Array.isArray(u)) return `${u.length} items, first ${u[0]}`;
+  if (u instanceof Box) return `a box of ${u.v}`;
+  if (typeof u === "object" && u !== null && "id" in u) return `id ${u.id}`;
+  return "something else";
+}
+
+console.log(describe([3, 4]), "|", describe(new Box("s")), "|", describe({ id: 7 }));
+// 2 items, first 3 | a box of s | id 7
 ```
 
 ### Generic interfaces with `unknown` arguments

@@ -16,11 +16,12 @@ order: 241
 
 ```ts
 import { lookup, lookupOne } from "velt/net/dns";
+import { IoError } from "velt/io";
 
 console.log((await lookup("localhost")).length > 0, await lookupOne("127.0.0.1"));
 try {
   await lookup("no-such-host.invalid");
 } catch (e) {
-  console.log(e.code); // ENOENT
+  console.log(e instanceof IoError ? e.code : e); // ENOENT
 }
 ```
