@@ -170,6 +170,10 @@ const s = <Section />;
   reports an error.
 - **Generic components** infer their type arguments from the props and the children, as in
   TypeScript, or take them on the tag.
+- **Overloads and unions.** A component may have overloads: the first signature that takes the element
+  is meant, and arrow functions among the attributes get its parameter types. Its props may be a union:
+  the attributes say which member is meant, by their literals (`many={true}`, or a bare `many`), then by
+  their names and types. `<Pick {...props} />` with a value of the union works too.
 - A provider may declare attributes that **every component** accepts, as TypeScript's
   `JSX.IntrinsicAttributes` (sigx marks islands this way: `<Counter client:load start={1} />`).
   They are checked as `tsc` checks them, so a misspelled `client:lod` is an unknown property

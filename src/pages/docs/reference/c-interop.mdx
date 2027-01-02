@@ -180,7 +180,9 @@ export function forEach(n: i32, f: (i: i32) => void): void {
   gets a `string` there. A `NativeCallback`'s `F` has one `CallbackContext` parameter, which the
   closure doesn't see.
 - **Captures.** A `NativeCallback`'s closure gets its own copy of what it captured, as one given to
-  `spawn`. To bring something back, capture a `shared` value such as an `Atomic` or a `Mutex`.
+  `spawn`. To bring something back, capture a `shared` value such as an `Atomic` or a `Mutex`. A
+  closure that changes a captured variable is an error, in a package's own check and in a program that
+  uses the package; that error names the package.
 - **Threads.** C may call a `CFunction` on any thread, so it uses no module state. A
   `NativeCallback` called from a thread C started is queued and runs on the program's own threads;
   its function must return `void`. With `{ thread: "any" }` it runs on C's thread at once.

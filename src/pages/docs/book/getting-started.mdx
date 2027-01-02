@@ -37,26 +37,7 @@ velt doctor
 
 `velt doctor` checks the toolchain and builds and runs a hello world. Installer options, other
 platforms and how to uninstall: [Platforms and installation](/docs/tooling/platforms/#installing-a-release).
-
-### From source
-
-Building Velt yourself needs **Rust**, from [rustup.rs](https://rustup.rs), and a system linker:
-the *Build Tools for Visual Studio* ("Desktop development with C++") on Windows,
-`build-essential` (or `gcc`) on Linux, the Xcode command line tools on macOS. The compiler is
-written in Rust, and the `velt` command and its launcher in Velt. The package script builds all
-of them into one directory, and the install script puts it beside your released versions:
-
-```sh
-git clone https://github.com/velt-lang/velt
-cd velt
-scripts/package.sh --no-bundled-linker --no-musl --no-archive
-scripts/install.sh dist/velt-*/
-velt doctor
-```
-
-On Windows the scripts are `package.ps1` and `install.ps1`. `cargo build --release -p veltc -p velt_support`
-builds only the compiler: it compiles and runs programs, and has no package manager
-([Building and installing a distribution](/docs/tooling/platforms/#building-and-installing-a-distribution)).
+To build Velt yourself, see [From source](/docs/tooling/platforms/#building-and-installing-a-distribution).
 
 ## Your first program
 
@@ -195,6 +176,37 @@ The everyday commands, inside the package:
 | `velt check` | type-check without building |
 | `velt fmt` | format the sources |
 | `velt build --release` | an optimized binary in `target/velt/hello` |
+
+### Edit while it runs
+
+`velt dev` builds and runs the program, and takes in each change as you save it. A program that goes on
+running, such as a server, keeps its data and its connections; one that has ended, such as this
+one, runs again:
+
+```sh
+velt dev
+```
+
+[Hot reload](/docs/book/hot-reload/) shows it with a server.
+
+### Add a package
+
+`velt add` downloads a package and writes it into `package.velt`, and an import names it:
+
+```sh
+velt add velt/net/http/server
+```
+
+```ts ignore title="src/main.velt"
+import { serve } from "velt/net/http/server";
+
+await serve({ port: 8080 }, (req: Request) => new Response("hello\n"));
+```
+
+Next: [Building an HTTP server](/docs/book/http-server/), the
+[official packages](/docs/packages/), and [how packages work](/docs/book/packages/).
+
+### Other templates
 
 Other templates start you off with a bigger skeleton: `velt new todo --template api` (a JSON
 HTTP API on the [`velt/net/http/server`](/docs/packages/http-server/) package, which its `package.velt`

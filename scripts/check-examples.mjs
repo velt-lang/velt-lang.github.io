@@ -15,18 +15,19 @@
  * only declarations, or with `function main()`, checks too. So a snippet means what it
  * would mean in a file of its own.
  *
- * A snippet that imports an official package (`http-server`, `sqlite`, `postgres`, `redis`)
+ * A snippet that imports an official package (`velt/net/http/server`, `velt/db/sqlite`, …)
  * is checked inside a package that depends on it by path: set VELT_PACKAGES to the `packages/`
- * directory of a velt checkout at the release the docs describe. The packages with native code
- * (`sqlite`, `postgres`) are listed in the generated manifest's `allowNative`, as a program
- * must; their native code builds the first time. Without VELT_PACKAGES such snippets are skipped.
+ * directory of a velt checkout at the release the docs describe, and VELT_DB_PACKAGES to the one of
+ * a checkout of velt-lang/db. The package with native code (`velt/db/sqlite`) is listed in the
+ * generated manifest's `allowNative`, as a program must; its native code builds the first time.
+ * A snippet whose package's directory isn't given is skipped.
  *
  * Known failures (scripts/check-examples-known.json, each with its issue) are reported but
  * don't fail the check; one that starts passing does, so the list stays current.
  *
  * Usage: node scripts/check-examples.mjs [filter]   (filter: a substring of "file:line")
- * Env:   VELT=<path to velt>, VELT_PACKAGES=<velt checkout>/packages, EXAMPLES_DUMP=<dir> to keep
- *        the checked files.
+ * Env:   VELT=<path to velt>, VELT_PACKAGES=<velt checkout>/packages,
+ *        VELT_DB_PACKAGES=<db checkout>/packages, EXAMPLES_DUMP=<dir> to keep the checked files.
  */
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -38,29 +39,43 @@ const DOCS = join(ROOT, 'src/pages/docs');
 const VELT = process.env.VELT ?? 'velt';
 const LANGS = new Set(['ts', 'velt', 'vlt', 'tsx']);
 const filter = process.argv[2];
-const PACKAGES_DIR = process.env.VELT_PACKAGES;
-const PACKAGES = ['http-server', 'sqlite', 'postgres', 'redis', 'web'];
+const VELT_DIR = process.env.VELT_PACKAGES;
+const DB_DIR = process.env.VELT_DB_PACKAGES;
 
-/** The official packages a snippet imports (`import … from "sqlite"`, `"http-server/websocket"`). */
+/** The official packages by name: the `packages/` directory each is in, and its folder there. */
+const PACKAGES = {
+    'velt/net/http/server': [VELT_DIR, 'http-server'],
+    'velt/net/http/router': [VELT_DIR, 'http-router'],
+    'velt/cloudflare': [VELT_DIR, 'cloudflare'],
+    'velt/cloudflare/host': [VELT_DIR, 'host-cloudflare'],
+    'velt/db/sqlite': [DB_DIR, 'sqlite'],
+    'velt/db/postgres': [DB_DIR, 'postgres'],
+    'velt/db/redis': [DB_DIR, 'redis'],
+};
+
+/** The official packages a snippet imports (`from "velt/db/sqlite"`, `"velt/net/http/server/websocket"`). */
 export function packagesOf(source) {
     const names = new Set();
     for (const m of source.matchAll(/^\s*(?:import|export)\b[^"'\n]*?(?:from\s*)?["']([^"']+)["']/gm)) {
-        const name = m[1].split('/')[0];
-        if (PACKAGES.includes(name)) names.add(name);
+        // The longest name that is the import or its start, whole segments only.
+        const name = Object.keys(PACKAGES)
+            .filter((p) => m[1] === p || m[1].startsWith(`${p}/`))
+            .sort((a, b) => b.length - a.length)[0];
+        if (name) names.add(name);
     }
     return [...names].sort();
 }
 
 /** The official packages with native code: a program lists them in `allowNative`. */
-const NATIVE = ['sqlite', 'postgres'];
+const NATIVE = ['velt/db/sqlite'];
 
-/** package.velt for a snippet that uses `pkgs`, each by path from VELT_PACKAGES. */
+/** package.velt for a snippet that uses `pkgs`, each by path. */
 const manifest = (pkgs) => {
     const native = pkgs.filter((p) => NATIVE.includes(p));
     return `import type { Package } from "velt/package";\n\nexport const pkg: Package = {\n  name: "example",\n  version: "0.1.0",\n${
         native.length ? `  allowNative: ${JSON.stringify(native)},\n` : ''
     }  dependencies: {\n${pkgs
-        .map((p) => `    ${JSON.stringify(p)}: { path: ${JSON.stringify(join(PACKAGES_DIR, p).replace(/\\/g, '/'))} },`)
+        .map((p) => `    ${JSON.stringify(p)}: { path: ${JSON.stringify(join(...PACKAGES[p]).replace(/\\/g, '/'))} },`)
         .join('\n')}\n  },\n};\n`;
 };
 const KNOWN = JSON.parse(readFileSync(join(import.meta.dirname, 'check-examples-known.json'), 'utf8')).known;
@@ -120,7 +135,7 @@ async function main() {
         problems.push(...errors);
         all.push(...out.filter((s) => !filter || s.origin.includes(filter)));
     }
-    const needPackages = PACKAGES_DIR ? [] : all.filter((s) => s.expect !== 'skipped' && packagesOf(s.source).length > 0);
+    const needPackages = all.filter((s) => s.expect !== 'skipped' && packagesOf(s.source).some((p) => !PACKAGES[p][0]));
     const checked = all.filter((s) => s.expect !== 'skipped' && !needPackages.includes(s));
     const dir = process.env.EXAMPLES_DUMP ?? mkdtempSync(join(tmpdir(), 'velt-examples-'));
     mkdirSync(dir, { recursive: true });
@@ -155,7 +170,7 @@ async function main() {
     if (!process.env.EXAMPLES_DUMP) rmSync(dir, { recursive: true, force: true });
 
     const skipped = all.length - checked.length - needPackages.length;
-    if (needPackages.length) console.log(`${needPackages.length} example(s) import a package and were not checked: set VELT_PACKAGES to check them.\n`);
+    if (needPackages.length) console.log(`${needPackages.length} example(s) import a package and were not checked: set VELT_PACKAGES and VELT_DB_PACKAGES to check them.\n`);
     if (known.length) console.log(`Known failures, not counted:\n  ${known.join('\n  ')}\n`);
     if (problems.length) {
         console.error(problems.join('\n\n'));

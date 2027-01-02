@@ -1926,6 +1926,21 @@ a.a += 1;
 console.log(ab.a);
 ```
 
+One difference isn't reported. Each conversion makes a copy, so an object put twice into an array of a
+narrower type is two objects there, and two keys of a `Set` or `Map` made from that array:
+
+```ts
+interface Wide { id: number; label: string }
+interface Narrow { id: number }
+
+const w: Wide = { id: 1, label: "a" };
+const ns: Narrow[] = [w, w];
+console.log(new Set(ns).size);                  // 2, where Node has 1
+console.log(new Set(ns.map((n) => n.id)).size); // 1
+```
+
+Declare the array with the wider type, or use a field as the key.
+
 An array converts element by element only when fresh, like [wider element
 types](#objects-arrays-tuples-and-maps): `const ns: Named[] = roster();` for a `roster()` that
 returns a new `(Named & Scored)[]`; copy another one with `xs.map((p) => ({ name: p.name }))`.

@@ -326,9 +326,10 @@ A `.ts` file keeps TypeScript's rules: it may throw any value, and `catch (e)` g
 
 ## Memory
 
-Memory is freed as soon as its last reference goes away, and `[Symbol.dispose]()` runs at that moment.
-No garbage collector stops the program. Memory is managed
-automatically: you write no annotations, and the compiler works out when each object is freed. Objects are shared references exactly
+Memory is freed as soon as its last reference goes away, and no garbage collector stops the program.
+You write no annotations: the compiler works out when each object is freed. An object's
+`[Symbol.dispose]()` runs at the end of the block of a `using`, as in TypeScript, and where no `using`
+names the object, when its last reference goes. Objects are shared references exactly
 like in JS (`const b = a; b.push(1)` changes `a`), and `.clone()` is an explicit deep copy.
 Values with a single owner cost nothing extra; only types the program actually shares get a
 reference count. Objects that refer to each other in a circle are found and freed by a small

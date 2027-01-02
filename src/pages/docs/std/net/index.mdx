@@ -177,6 +177,19 @@ TLS: certificate has expired (CERT_HAS_EXPIRED)
 
 `fetch`, `wss:` and the database packages check and report the same way.
 
+**A certificate for development.** Make one for `localhost`, give it to the server, and give the same
+file to the client as `ca`:
+
+```sh
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 -keyout key.pem -out cert.pem \
+  -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+```
+
+```ts ignore
+const server = await serve({ port: 8443, tls: { cert: readFileSync("cert.pem"), key: readFileSync("key.pem") } }, handler);
+const res = await fetch("https://localhost:8443/", { ca: readFileSync("cert.pem") });
+```
+
 ## TLS over an open stream
 
 `startTls(stream: ByteStream, opts?: TlsStartOptions): Promise<TlsStream>` starts TLS on a stream that

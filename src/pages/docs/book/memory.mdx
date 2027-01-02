@@ -191,6 +191,9 @@ flowchart TD
     dispose --> caller["The caller gets the result"]
 ```
 
+The end of the block disposes the object also when another variable or a field still holds it: they
+see it disposed, as in JavaScript. For an object that is used after the block, write `const`.
+
 `await using` does the same with an async `[Symbol.asyncDispose]()`.
 
 ## Reference cycles

@@ -462,6 +462,26 @@ variable stays put until then: passing it to a function that borrows it is fine,
 an async call awaited where it is made (`await x.read()`), but moving it away (returning it,
 storing it, a stored or returned promise of an async call on it, `spawn`) is an error; declare it with `const` for that. `using` is only allowed inside blocks.
 
+The block's end disposes the object also when something else holds it, as in JavaScript. Another
+variable, a field, an array or a closure then sees it disposed, and may go on using it; the hook
+doesn't run again when they let go. Declare an object that is used after the block with `const`.
+
+```ts
+class File {
+  closed = false;
+
+  [Symbol.dispose]() {
+    this.closed = true;
+  }
+}
+
+const f = new File();
+{
+  using g = f;
+}
+console.log(f.closed); // true
+```
+
 ```ts
 class Lock {
   name: string;

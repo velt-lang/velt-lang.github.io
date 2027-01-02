@@ -50,7 +50,11 @@ async function main(): Promise<void> {
 await main();
 ```
 
-Where it can't see it, as when the function comes in as a parameter, the program stops at the
+The other way round too: a change the program makes between the `spawn` and the `await`, to something
+the task reads, is an error, and for a `Map` or a `Set` a warning. The task goes on with the value as it
+was. Make the change before the `spawn`, or share the value.
+
+Where the compiler can't see it, as when the function comes in as a parameter, the program stops at the
 `spawn` with a message that names the variable:
 
 ```text

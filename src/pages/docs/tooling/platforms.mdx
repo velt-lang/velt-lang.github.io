@@ -383,7 +383,21 @@ zsh), and adds `~/.config/fish/conf.d/velt.fish` when fish is set up; `get-velt.
 
 ## Building and installing a distribution
 
-From a source checkout:
+Building Velt yourself needs Rust, from [rustup.rs](https://rustup.rs), and a system linker: the
+*Build Tools for Visual Studio* ("Desktop development with C++") on Windows, `build-essential` (or
+`gcc`) on Linux, the Xcode command line tools on macOS. On Linux or macOS, the shortest way is:
+
+```sh
+git clone https://github.com/velt-lang/velt
+cd velt
+scripts/package.sh --no-bundled-linker --no-musl --no-archive
+scripts/install.sh dist/velt-*/
+velt doctor
+```
+
+The compiler is written in Rust, the `velt` command and its launcher in Velt; the package script
+builds all of them. `cargo build --release -p veltc -p velt_support` builds only the compiler, which
+compiles and runs programs but has no package manager. All of the scripts' forms:
 
 ```sh
 pwsh scripts/package.ps1        # Windows → dist/velt-<version>-<host triple>/ + .zip, .tar.gz
