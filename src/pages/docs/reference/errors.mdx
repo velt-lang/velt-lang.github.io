@@ -53,7 +53,9 @@ console.log(new Error("can't start", { cause: new TypeError("no port") }));
 // Error: can't start { [cause]: TypeError: no port }
 ```
 
-`JSON.stringify(e)` and `Object.keys(e)` leave `message` and `stack` out, as in Node.
+`JSON.stringify(e)` and `Object.keys(e)` leave `message` and `stack` out, as in Node. A spread differs:
+`{ ...e }` has the `message` and not the `name`, and of a variable typed `Error` it lacks the fields of the
+subclass it holds. Name the fields instead: `{ name: e.name, message: e.message, code: e.code }`.
 
 The standard error classes `TypeError`, `RangeError`, `SyntaxError`, `ReferenceError`,
 `EvalError` and `URIError` extend `Error` with their own names; throw, catch, test
