@@ -153,6 +153,38 @@ requirement the workspace writes for `name`. See
 [Packages](/docs/tooling/packages/). A bare import that no dependency (and no `paths` alias) claims looks
 for an [npm package](/docs/tooling/packages/#npm-packages).
 
+## `devDependencies`
+
+What the package's own tests, benches and tools import, written as in `dependencies`. Whoever depends on
+the package doesn't get them, and `velt publish` leaves them out:
+
+```ts ignore
+dependencies: { json: "1.2" },
+devDependencies: { testkit: "0.3" },
+```
+
+`velt add --dev <pkg>` adds one. Test files (`*.test.velt`) and files outside `src/` import both lists. In
+a module that users of the package can import, a dev dependency is an error.
+
+## `tools`
+
+Programs the package brings for the command line of the projects that use it: a name, and the root file
+below `src/`.
+
+```ts ignore
+tools: { pack: "src/tools/pack.velt" },
+// or with a line for `velt --help`
+tools: { pack: { entry: "src/tools/pack.velt", description: "Pack the assets" } },
+```
+
+In a project that depends on the package, `velt pack a b` builds the tool on its first use and runs it in
+the project's root, with the arguments after its name. [`velt tool`](/docs/tooling/cli/#velt-tool) lists
+them.
+
+## `private`
+
+`private: true` keeps the package from being published.
+
 ## `paths`
 
 Import aliases, like TypeScript's `compilerOptions.paths`, replace long `../../` chains:
@@ -457,6 +489,40 @@ $ velt manifest --json
   "version": "0.1.0"
 }
 ```
+
+## `package.local.velt`
+
+A file beside `package.velt` for this machine alone, such as to work on an app and on a package it uses at
+once. It isn't committed (`velt new` puts it into `.gitignore`):
+
+```ts ignore title="package.local.velt"
+import type { LocalPackage } from "velt/package";
+
+export const local: LocalPackage = {
+  dependencies: { ui: { path: "../ui" } },   // instead of the version package.velt asks for
+  build: { cpu: "native" },
+};
+```
+
+```text
+$ velt run
+note: package.local.velt: dependencies.ui, build.cpu
+```
+
+- It may have every field of `package.velt` but `name`, `version`, `velt`, `registry`, `registries` and
+  `tools`. Objects are merged by key, and what it says goes first.
+- A path to a member of a workspace takes that workspace's other members along where the app needs them.
+- A file in a folder above holds for every package below it, and may have `dependencies` alone. In a
+  workspace, the one with dependencies lies beside `velt.workspace.velt`.
+- `velt.lock.json` stays as it is. `--locked` leaves the local file out, and `velt publish` refuses while
+  one changes what would be published.
+- `--local <file>` uses one file alone and `--local none` none, for one command. `VELT_LOCAL` says the
+  same.
+- `nativeFromSource: ["ui"]` lets the package's C and Rust sources be built here
+  ([packages with native code](/docs/tooling/packages/#packages-with-native-code)).
+
+A `package.local.velt` or `velt.workspace.velt` in a folder above is used only if no other user of the
+machine could have written it; `velt` names one it leaves out.
 
 ## `velt.lock.json`
 

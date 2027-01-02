@@ -3793,7 +3793,9 @@ console.log(n, [2] == (2 as any), (2.5 as any).toFixed(2)); // 5 true 2.50
 ```
 
 The methods of strings, arrays, numbers, booleans, `Map`, `Set`, `Date` and the other built-in types
-work, with their arguments converted as JavaScript converts them. Not there yet: `normalize` of a
+work, with their arguments converted as JavaScript converts them. An array's `keys()`, `values()` and
+`entries()` give what is there at the call: a loop over them doesn't see what its body adds, and they have
+no `next()`. A loop over the array itself does see it. Not there yet: `normalize` of a
 string, `toExponential` of a number, and an array's async methods.
 
 An array keeps its element type. Pushing a text onto a `number[]` held as `any` is a `TypeError`; an

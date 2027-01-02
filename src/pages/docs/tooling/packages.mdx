@@ -16,6 +16,7 @@ repository or a release archive, and `velt.lock.json` pins them.
 |---|---|
 | `velt add <pkg>[@<req>]` | add a registry dependency to `package.velt` (latest version without a requirement) and install it; comments in `package.velt` are kept |
 | `velt add <pkg> --path <dir>` | add a local package |
+| `velt add --dev <pkg>` | add what only the package's own tests and tools need ([`devDependencies`](/docs/tooling/manifest/#devdependencies)) |
 | `velt add <url> [--path <dir>]` | add a package from a release archive, pinned by its sha256 ([release archives](#release-archives)) |
 | `velt remove <pkg>` | take a dependency out of `package.velt` and install |
 | `velt install [--locked]` | resolve and fetch dependencies, write `velt.lock.json`; `--locked` fails if the lock would change |
@@ -198,7 +199,8 @@ import type { Workspace } from "velt/package";
 
 export const workspace: Workspace = {
   members: ["packages/*", "apps/*"],
-  velt: "0.2",                     // every member builds with this velt
+  velt: "0.7",                     // every member builds with this velt
+  version: "0.4.0",                // the version of members that say `version: "workspace"`
   dependencies: { json: "1.2" },   // requirements members share
 };
 ```
@@ -207,7 +209,7 @@ export const workspace: Workspace = {
 // apps/server/package.velt
 export const pkg: Package = {
   name: "server",
-  version: "0.4.0",
+  version: "workspace",  // the workspace's; a number here is this member's own
   dependencies: {
     core: "workspace",   // the member named `core`
     json: "workspace",   // the workspace's requirement for `json`
@@ -269,6 +271,12 @@ export const pkg: Package = {
   velt build -p 'server*' -p cli  # some members, by name
   velt run -p server              # one member's program
   ```
+- **Publishing.** `velt publish --workspace` publishes every member whose version the registry doesn't
+  have yet, each after the ones it depends on, and `-p <glob>` those whose name matches. In what is
+  published, `"workspace"` is a version. Members with `private: true` are left out. Everything is checked
+  before the first goes out, and after a failure the same command goes on where it stopped.
+- A path dependency may be a member of another workspace: its `"workspace"` entries are what that
+  workspace says, and the lock and the registry are yours.
 - A package below the workspace that no glob lists stays on its own, with its own lockfile and
   its own `velt` (the launcher reads the globs too); `velt install` there says so.
 

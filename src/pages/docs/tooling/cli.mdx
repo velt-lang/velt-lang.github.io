@@ -29,6 +29,7 @@ yourself.
 | `velt fmt` | format `.velt` (and `.ts`, `.tsx`) files ([Formatter](/docs/tooling/fmt/)) |
 | `velt clean [--cache]` | remove the package's `target/` directory; `--cache`: the machine's [build cache](#build-cache) |
 | `velt cache warm` | compile the standard library into the [build cache](#build-cache) ahead of a first build |
+| `velt tool`, `velt <tool>` | list or run the programs the project's packages bring ([`velt tool`](#velt-tool)) |
 | `velt add`, `remove`, `install`, `update`, `publish` | packages ([Packages](/docs/tooling/packages/)) |
 | `velt native build [--target <triple>]` | build the package's native library: its C `sources` with the pinned zig, for any target from any machine, or its Rust crate ([`velt native`](#velt-native)) |
 | `velt native headers` | check the package's `declare c` functions against their C headers on every target and write `c-headers.json` ([`velt native`](#velt-native)) |
@@ -133,7 +134,7 @@ velt run   [<file.velt>] [--release] [-g] [--target <triple>] [--static] [--cpu 
   (`VELT_GENERATOR_TIMEOUT`) is stopped and reported as
   ``the generator `./gen` did not finish within 30 s``, naming the instance it was generating;
   nothing of it is cached.
-- `-v` prints per-stage timings, the number of standard-library lines loaded
+- `-v` (`--verbose`) prints per-stage timings, the number of standard-library lines loaded
   (`velt: <n> std lines loaded`) and of type-checking rounds (`velt: <n> sema rounds`);
   `--timings` adds each optimizer pass and code generation step, with the Cranelift `codegen`
   stage split into `verify`, `declare`, `functions`, `define` and `object`. With several
@@ -208,17 +209,15 @@ A build never compiles the same thing twice:
   `VELT_BUILD_CACHE=off` builds without it.
 - Entries are used as they are, so a `VELT_BUILD_CACHE` directory must be writable only by users
   you trust: whoever can write to it can put code into your builds.
-- **Warm from the start.** Installing a Velt version (the install scripts, `velt toolchain install`, or the launcher installing the version a package pins) starts `velt cache warm` in
-  the background at low priority: it compiles a set of programs shipped with the toolchain
-  (`share/velt/warm/`) that reach most of std, for this machine's CPU (what `velt run` and
-  `velt test` build for) and the default one (`velt build`). A project's first build then
-  compiles little more than its own code. It runs once per Velt version; `velt cache warm` runs
-  it in the foreground, `--background` detached. The installers skip it in CI (`CI` set), where
-  the cache goes away with the runner, and when `VELT_CACHE_WARM=off`.
-- **Std compiled once (experimental).** With `VELT_STD_OBJECT=1`, a release build compiles each
-  larger std function it uses on its own, stores it in the build cache, and links it; the next
-  program that compiles the same std function links it from the cache instead of compiling it
-  again. `VELT_STD_OBJECT_STATS=1` shows what it found, compiled and left in the program.
+- **Warm from the start.** Installing a Velt version starts `velt cache warm` in the background: it
+  compiles the hot parts of std, optimized, so that your debug programs run them at full speed. That
+  takes seconds, once per version. `velt cache warm` runs it in the foreground, and `--all` compiles most
+  of std, for release and WebAssembly builds too, which takes minutes and suits a CI image. The
+  installers skip it in CI (`CI` set) and with `VELT_CACHE_WARM=off`.
+- **Std checked ahead.** A toolchain brings std checked and partly compiled. `velt check` and debug builds
+  start from that where it costs less, and say the same as without it. The packages a program uses are
+  checked once in the background and then used in the same way. `VELT_UNITS=off` turns both off,
+  `VELT_UNITS_PACKAGES=off` the second. A release build takes neither.
 - **Std parsed once.** Every command that loads a program (`check`, `build`, `run`, `test`, the
   language server) keeps the standard library's parsed files in the build cache, so a program
   parses only its own files and its packages'. An edited std file (a `VELT_STD` checkout) is
@@ -305,8 +304,8 @@ It exits with 0 when there are no errors (warnings are allowed) and with 1 when 
 ## `velt test`
 
 ```
-velt test [<file|dir>] [--filter <text> [--exact]] [--release] [--cpu <name>] [--locked]
-          [--jobs <n>] [--watch] [--no-cache]
+velt test [<file|dir>] [--filter <text> [--exact] [--pass-with-no-tests]] [--release] [--cpu <name>]
+          [--locked] [--jobs <n>] [--watch] [--no-cache] [--no-fallback] [-v]
 velt test [<file|dir>] [--filter <text> [--exact]] [--release] [--cpu <name>] [--locked] --no-run [--json]
 ```
 
@@ -319,7 +318,9 @@ in a process of its own, several at once (`--jobs`, default one per core), and i
 printed in file order.
 
 - `--filter <text>` runs the tests whose name contains `<text>`; with `--exact`, only the test
-  named `<text>`.
+  named `<text>`. Where no test matches, the exit code is 5, or 0 with `--pass-with-no-tests`.
+- The test files are built as one program. When they don't compile as one, a warning says why and each
+  is built by itself; `--no-fallback` prints the errors instead and runs nothing.
 - `--watch` reruns the tests whenever a file they import, a test file or the manifest changes.
 - `--no-run` builds the test programs and prints their paths, to run one under a debugger;
   `--json` describes them for tools.
@@ -327,7 +328,7 @@ printed in file order.
   that reaches nothing outside itself, isn't run again: the runner prints its last report,
   marked `(cached)`. "Outside" is the file system, network, clock or time zone, environment,
   child processes, random numbers, standard input and native code. A file
-  that reaches outside runs every time and says what it reaches. A change to anything the test
+  that reaches outside runs every time and names two of the things it reaches; `-v` names all. A change to anything the test
   file imports, to std or to the compiler runs it again, and a file with a failed test always
   runs. `--no-cache` runs every file, keeping and using no results; `VELT_BUILD_STAMP=off` does
   too. The details: [results that are kept](/docs/book/testing/#results-that-are-kept).
@@ -580,6 +581,26 @@ export function oldest(queue: Deque<string>): string | undefined {
 - The package declares types only; the modules run in Velt. It needs a `lib` with
   `esnext.disposable` (`"lib": ["esnext"]`, TypeScript 5.2 or newer) for `Symbol.dispose`.
 
+## `velt tool`
+
+```
+velt tool [<package>]
+velt tool <package> <name> [<args>...]
+velt <name> [<args>...]
+```
+
+A package can bring programs for the command line ([`tools`](/docs/tooling/manifest/#tools)). In a project
+that has the package among its dependencies, `velt <name>` runs one, and `velt tool` lists them all. Say the
+package too where two have a tool of the name, or Velt has a command of it. A tool runs only when you type
+its name. It is a program with your rights, so use those of packages you trust.
+
+```
+$ velt tool
+  ui 0.7.0
+    pack
+$ velt pack assets
+```
+
 ## `velt native`
 
 ```
@@ -738,7 +759,9 @@ velt completions powershell >> $PROFILE                # PowerShell
 | `VELT_BUILD_CACHE_SIZE` | how large the build cache may grow (`500M`, `10G`; default `2G`) before the code used least recently is removed |
 | `VELT_BUILD_STAMP` | `off`: compile even when no input changed since the last build of the same output, and run every test file |
 | `VELT_CACHE_WARM` | `off`: installing a toolchain does not warm the build cache (nor does CI, `CI` set) |
-| `VELT_STD_OBJECT` | `1`: release builds link std functions compiled once in the build cache (experimental; [build cache](#build-cache)) |
+| `VELT_UNITS`, `VELT_UNITS_PACKAGES` | `off`: checks and debug builds check all of std they use, or the packages, themselves ([build cache](#build-cache)) |
+| `VELT_STD_OBJECT` | `0`: builds compile all of std they use; `1`: release builds link every std function compiled once in the build cache (experimental) |
+| `VELT_LOCAL` | the [`package.local.velt`](/docs/tooling/manifest/#packagelocalvelt) to use alone, or `none`, as `--local` |
 | `VELT_SUPPORT_LIB` | the library every program links, `libvelt_support.a` or `velt_support.lib` (default: next to `velt`, or `<prefix>/lib` when installed) |
 | `VELT_DEBUG_STD` | `1`: a debugger shows the variables of the standard library's functions too ([Debugging](/docs/tooling/debugging/)) |
 | `VELT_NATIVE_FROM_SOURCE` | `1`: build a package's native library from source when no prebuilt one exists, also for a git dependency ([native packages](/docs/book/native-packages/)) |
