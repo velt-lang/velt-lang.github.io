@@ -298,6 +298,8 @@ A `.ts` file keeps TypeScript's rules: it may throw any value, and `catch (e)` g
   for it before exiting.
 - `spawn(f())` runs a task on another core; the runtime is multi-threaded. Data shared between
   tasks must be `shared(...)` or a `Mutex`, and data races are compile errors.
+- A top-level `const n = await load();` can't be used in another top-level constant that a function
+  reads: pass the value to the function instead.
 - `then`, `catch` and `finally` work as in Node, callbacks in Node's order
   ([Async](/docs/reference/async/#then-catch-and-finally)); `await` is the cheaper way to
   sequence async code.

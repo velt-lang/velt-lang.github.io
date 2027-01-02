@@ -103,9 +103,11 @@ const date = "2024-05-06".match(/(\d+)-(\d+)/);
 console.log(date?.[1], "hello".search(/l+/)); // 2024 2
 ```
 
-Unlike JS, the array of a match without `g` (`s.match(/(a)/)`) has no `index`, `input` or
-`groups` properties (it prints as a plain array; use the regex's `exec` for the position), and
-the replacer function doesn't get the named-groups object.
+Without `g`, `s.match(re)` gives a match where the result is only read as one: `m[1]`, `m.index`,
+`m.input`, `m.groups`, and `undefined` for a group that took no part. Used as an array (`m.slice(1)`,
+`m.map(…)`, a loop, passed on or returned) it is a `string[]`, with `""` for such a group, where JS has one
+value for both. `re.exec(s)` gives a match in every case. The replacer function doesn't get the
+named-groups object.
 
 ```ts
 import { RegExp } from "velt/text";
